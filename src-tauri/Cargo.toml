@@ -22,7 +22,7 @@ tauri-plugin-single-instance = "2.5.5"
 tauri-plugin-dialog = "2.8.4"
 
 # Docker Engine API client over Unix socket (latest)
-bollard = "0.21.1"
+bollard = "0.22.0"
 
 # Diagnostics and logging (latest)
 tracing = "0.1.44"
@@ -30,7 +30,7 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 tracing-appender = "0.2.5"
 
 # Filesystem watcher for ~/.colima discovery (latest)
-notify = "8.2.1"
+notify = "9.0.0"
 
 # Async runtime and streams (latest)
 tokio = { version = "1.54.1", features = ["full"] }
@@ -47,7 +47,7 @@ thiserror = "2.0.21"
 # Kubernetes read-only client (node/pod status) for the embedded k3s cluster
 # (latest; rustls-tls avoids an OpenSSL system dependency; v1_35 matches Colima's
 # bundled k3s v1.35.0+k3s1)
-kube = { version = "4.2.0", default-features = false, features = ["client", "rustls-tls", "ring"] }
+kube = { version = "5.3.0", default-features = false, features = ["client", "rustls-tls", "ring"] }
 # Held at 0.28: kube 4.2.0 requires k8s-openapi ^0.28, which excludes 0.29. Bump
 # once kube's requirement moves past 0.28 (dependabot.yml also excludes this crate).
 k8s-openapi = { version = "0.28.0", features = ["v1_35"] }
