@@ -231,6 +231,53 @@ pub fn compute_latest_stats(
 // Connection (the only place a validated socket path becomes a live `Docker` client)
 // ---------------------------------------------------------------------------
 
+pub async fn connect_for_env(
+    env: &crate::platform::HostEnv,
+    socket_path: &str,
+    profile_name: &str,
+    pipe_name: Option<&str>,
+) -> Result<Docker, IpcError> {
+    match env {
+        crate::platform::HostEnv::Native => connect(socket_path, profile_name).await,
+        crate::platform::HostEnv::Wsl { home, .. } => {
+            crate::docker::socket::validate_posix_colima_socket_for_profile(
+                socket_path,
+                home,
+                profile_name,
+            )?;
+            let pipe = pipe_name.ok_or_else(|| {
+                IpcError::new(
+                    "BRIDGE_FAILED",
+                    format!("No Docker bridge pipe available for profile '{profile_name}'"),
+                )
+            })?;
+            #[cfg(windows)]
+            {
+                Docker::connect_with_named_pipe(
+                    pipe,
+                    CONNECT_TIMEOUT_SECS,
+                    bollard::API_DEFAULT_VERSION,
+                )
+                .map_err(|err| {
+                    IpcError::with_detail(
+                        "BRIDGE_FAILED",
+                        "Failed to connect to the Docker named pipe",
+                        err.to_string(),
+                    )
+                })
+            }
+            #[cfg(not(windows))]
+            {
+                let _ = pipe;
+                Err(IpcError::new(
+                    "BRIDGE_FAILED",
+                    "Named pipe transport is only supported on Windows",
+                ))
+            }
+        }
+    }
+}
+
 pub async fn connect(socket_path: &str, profile_name: &str) -> Result<Docker, IpcError> {
     let resolved = resolve_for_connection(socket_path, profile_name)?;
     let resolved_str = resolved.to_str().ok_or_else(|| {
@@ -319,6 +366,7 @@ pub async fn start(docker: &Docker, id: &str) -> Result<(), IpcError> {
     docker
         .start_container(id, None)
         .await
+        .map(|_| ())
         .map_err(|err| api_error("start", id, err))
 }
 
@@ -326,6 +374,7 @@ pub async fn stop(docker: &Docker, id: &str) -> Result<(), IpcError> {
     docker
         .stop_container(id, None::<StopContainerOptions>)
         .await
+        .map(|_| ())
         .map_err(|err| api_error("stop", id, err))
 }
 

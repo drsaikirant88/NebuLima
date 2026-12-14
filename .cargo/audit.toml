@@ -1,0 +1,11 @@
+# Accepted unmaintained transitive crate warnings (FR-034).
+# Review date: 2027-06-01
+[advisories]
+ignore = [
+    # chrono 0.4.45 (transitive via kube/bollard/etc.; no fixed upgrade available as of 2026-12-09)
+    "RUSTSEC-2026-0543",
+    # zvariant / zbus_names (transitive Linux D-Bus stack via tauri/rfd; no fixed upgrade available)
+    "RUSTSEC-2026-0370",
+    "RUSTSEC-2026-0371",
+    "RUSTSEC-2026-0372",
+]

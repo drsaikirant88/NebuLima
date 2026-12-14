@@ -115,7 +115,7 @@ pub fn scan_profiles_under(colima_root: &Path) -> Vec<ColimaProfile> {
 
         let yaml_cfg: ColimaYamlConfig = std::fs::read_to_string(path.join("colima.yaml"))
             .ok()
-            .and_then(|raw| serde_yaml::from_str(&raw).ok())
+            .and_then(|raw| serde_saphyr::from_str(&raw).ok())
             .unwrap_or_default();
 
         let socket_path = docker_socket_path(colima_root, &name);
@@ -190,6 +190,25 @@ pub fn apply_live_status(
         if let Some(addr) = entry.address.as_ref().filter(|a| !a.is_empty()) {
             profile.network.ip_address = Some(addr.clone());
         }
+    }
+}
+
+/// Windows/WSL variant of [`apply_live_status`]: sets `docker_socket_path` to the
+/// profile's POSIX socket path inside the distro when `Running`, and `None` otherwise,
+/// without checking the host filesystem.
+pub fn apply_wsl_live_status(
+    profiles: &mut [ColimaProfile],
+    live_by_name: &HashMap<String, crate::colima::cli::ColimaListEntry>,
+    home_posix: &str,
+) {
+    apply_live_status(profiles, live_by_name);
+    let home = home_posix.trim_end_matches('/');
+    for profile in profiles.iter_mut() {
+        profile.docker_socket_path = if profile.state == ProfileState::Running {
+            Some(format!("{home}/.colima/{}/docker.sock", profile.name))
+        } else {
+            None
+        };
     }
 }
 
