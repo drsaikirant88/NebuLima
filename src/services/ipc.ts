@@ -176,9 +176,7 @@ export const onQuitRequested = (cb: (payload: QuitRequestedEvent) => void): Prom
 export const onQuitProgress = (cb: (payload: QuitProgressEvent) => void): Promise<UnlistenFn> =>
   listen<QuitProgressEvent>("quit-progress", (event) => cb(event.payload));
 
-export const onQuitIncomplete = (
-  cb: (payload: QuitIncompleteEvent) => void
-): Promise<UnlistenFn> =>
+export const onQuitIncomplete = (cb: (payload: QuitIncompleteEvent) => void): Promise<UnlistenFn> =>
   listen<QuitIncompleteEvent>("quit-incomplete", (event) => cb(event.payload));
 
 export const onConnectionState = (

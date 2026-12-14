@@ -14,7 +14,7 @@ describe("QuitDialog", () => {
         incomplete={null}
         onResolve={onResolve}
         onCancel={onCancel}
-      />,
+      />
     );
 
     expect(screen.getByText(/default, work/)).toBeInTheDocument();
@@ -42,7 +42,7 @@ describe("QuitDialog", () => {
         incomplete={{ stillRunning: ["default"] }}
         onResolve={onResolve}
         onCancel={onCancel}
-      />,
+      />
     );
 
     expect(screen.getByText(/still running.*default/i)).toBeInTheDocument();

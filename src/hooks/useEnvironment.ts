@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import * as ipc from "@/services/ipc";
-import type { EnvironmentStatus, QuitDecision, QuitIncompleteEvent, QuitProgressEvent, QuitRequestedEvent } from "@/types/ipc";
+import type {
+  EnvironmentStatus,
+  QuitDecision,
+  QuitIncompleteEvent,
+  QuitProgressEvent,
+  QuitRequestedEvent,
+} from "@/types/ipc";
 
 const DEFAULT_STATUS: EnvironmentStatus = {
   platform: "macos",

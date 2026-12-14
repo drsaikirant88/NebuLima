@@ -29,8 +29,15 @@ impl BridgeHandle {
 }
 
 pub fn new_pipe_name(profile: &str) -> String {
-    let id = uuid::Uuid::new_v4().simple().to_string();
-    format!(r"\\.\pipe\nebulima-{profile}-{}", &id[..12])
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
+    format!(r"\\.\pipe\nebulima-{profile}-{nanos:x}-{seq}")
 }
 
 pub async fn start_bridge(
@@ -99,7 +106,7 @@ pub async fn start_bridge(
 }
 
 async fn proxy_connection(
-    mut pipe: tokio::net::windows::named_pipe::NamedPipeServer,
+    pipe: tokio::net::windows::named_pipe::NamedPipeServer,
     dial_args: &[String],
     job: &WslJobObject,
 ) -> Result<(), String> {

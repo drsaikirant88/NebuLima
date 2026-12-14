@@ -93,10 +93,7 @@ export const QuitDialog: React.FC<QuitDialogProps> = ({
         <Button onClick={onCancel} disabled={stopping}>
           Cancel
         </Button>
-        <Button
-          disabled={stopping}
-          onClick={() => onResolve({ action: "keep", remember })}
-        >
+        <Button disabled={stopping} onClick={() => onResolve({ action: "keep", remember })}>
           Keep running (may stop when WSL idles)
         </Button>
         <Button

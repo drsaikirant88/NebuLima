@@ -22,7 +22,7 @@ export const EnvironmentBanner: React.FC<EnvironmentBannerProps> = ({
 
   const selectedDistro = status.selectedDistribution;
   const colimaDistro = status.distributions.find(
-    (d) => d.supported && d.hasColima === true && d.name !== selectedDistro,
+    (d) => d.supported && d.hasColima === true && d.name !== selectedDistro
   );
 
   return (
@@ -66,7 +66,11 @@ export const EnvironmentBanner: React.FC<EnvironmentBannerProps> = ({
             <AlertTitle>{copy.title}</AlertTitle>
             <Typography variant="body2">{copy.description}</Typography>
             {copy.instructions && (
-              <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ display: "block", mt: 0.5 }}
+              >
                 {copy.instructions}
               </Typography>
             )}

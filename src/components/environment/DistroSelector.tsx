@@ -23,7 +23,8 @@ export const DistroSelector: React.FC<DistroSelectorProps> = ({ status, disabled
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
       {status.savedDistributionMissing && status.selectedDistribution && (
         <Alert severity="info" variant="outlined">
-          Previously selected distribution is no longer available; using {status.selectedDistribution} instead.
+          Previously selected distribution is no longer available; using{" "}
+          {status.selectedDistribution} instead.
         </Alert>
       )}
       <FormControl size="small" sx={{ minWidth: 260 }} disabled={disabled}>
@@ -40,11 +41,7 @@ export const DistroSelector: React.FC<DistroSelectorProps> = ({ status, disabled
           }}
         >
           {status.distributions.map((distro) => (
-            <MenuItem
-              key={distro.name}
-              value={distro.name}
-              disabled={!distro.supported}
-            >
+            <MenuItem key={distro.name} value={distro.name} disabled={!distro.supported}>
               <Box sx={{ display: "flex", flexDirection: "column" }}>
                 <Typography variant="body2" component="span">
                   {distro.name} ({distro.state}, WSL {distro.wslVersion})

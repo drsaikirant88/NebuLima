@@ -63,6 +63,7 @@ pub async fn ensure_docker_client_for(
             } else {
                 #[cfg(windows)]
                 {
+                    use tauri::Emitter;
                     let (distro, home) = match &env {
                         crate::platform::HostEnv::Wsl { distro, home, .. } => {
                             (distro.clone(), home.clone())

@@ -32,7 +32,8 @@ export const DIAGNOSTIC_MESSAGES: Record<string, DiagnosticCopy> = {
     title: "Colima is not installed in this distribution",
     description:
       "Install Colima inside the selected WSL2 distribution or switch to another distribution that has Colima.",
-    instructions: "Install Colima inside your WSL2 shell (for example via Homebrew or release binary).",
+    instructions:
+      "Install Colima inside your WSL2 shell (for example via Homebrew or release binary).",
   },
   "env.diagnostic.dockerCliMissing": {
     title: "Docker CLI is not installed in this distribution",
@@ -49,12 +50,10 @@ export const DIAGNOSTIC_MESSAGES: Record<string, DiagnosticCopy> = {
   },
   "env.diagnostic.clusterUnreachable": {
     title: "Kubernetes API server is unreachable",
-    description:
-      "The embedded Kubernetes cluster could not be reached from Windows.",
+    description: "The embedded Kubernetes cluster could not be reached from Windows.",
   },
   "env.diagnostic.bridgeFailed": {
     title: "Docker bridge connection failed",
-    description:
-      "Could not connect to the Docker engine inside the WSL2 distribution.",
+    description: "Could not connect to the Docker engine inside the WSL2 distribution.",
   },
 };

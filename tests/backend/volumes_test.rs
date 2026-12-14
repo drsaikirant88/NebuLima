@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! Integration test for volume list/prune/remove, including the attachment delete warning, run
 //! against whatever Docker daemon is reachable at `$DOCKER_HOST`, falling back to Colima's
 //! default profile socket (`~/.colima/default/docker.sock`) if present, then
@@ -40,8 +41,9 @@ fn socket_path() -> String {
 }
 
 async fn connect() -> Docker {
-    Docker::connect_with_unix(&socket_path(), 10, bollard::API_DEFAULT_VERSION)
-        .expect("connects to the Docker daemon")
+    let docker = Docker::connect_with_unix(&socket_path(), 10, bollard::API_DEFAULT_VERSION)
+        .expect("connects to the Docker daemon");
+    docker.clone().negotiate_version().await.unwrap_or(docker)
 }
 
 fn build_fixture_image() {

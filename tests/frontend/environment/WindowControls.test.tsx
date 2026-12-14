@@ -17,7 +17,7 @@ describe("TitleBar window controls", () => {
     const { rerender } = render(
       <ThemeModeProvider>
         <TitleBar platform="macos" />
-      </ThemeModeProvider>,
+      </ThemeModeProvider>
     );
     expect(screen.getByTestId("macos-window-controls")).toBeInTheDocument();
     expect(screen.queryByTestId("windows-window-controls")).toBeNull();
@@ -25,7 +25,7 @@ describe("TitleBar window controls", () => {
     rerender(
       <ThemeModeProvider>
         <TitleBar platform="windows" />
-      </ThemeModeProvider>,
+      </ThemeModeProvider>
     );
     expect(screen.getByTestId("windows-window-controls")).toBeInTheDocument();
     expect(screen.queryByTestId("macos-window-controls")).toBeNull();

@@ -35,7 +35,7 @@ describe("TitleBar quit behavior setting", () => {
     render(
       <ThemeModeProvider>
         <TitleBar />
-      </ThemeModeProvider>,
+      </ThemeModeProvider>
     );
 
     fireEvent.click(screen.getByRole("button", { name: /^settings$/i }));

@@ -253,7 +253,7 @@ pub async fn connect_for_env(
             })?;
             #[cfg(windows)]
             {
-                Docker::connect_with_named_pipe(
+                let docker = Docker::connect_with_named_pipe(
                     pipe,
                     CONNECT_TIMEOUT_SECS,
                     bollard::API_DEFAULT_VERSION,
@@ -264,7 +264,8 @@ pub async fn connect_for_env(
                         "Failed to connect to the Docker named pipe",
                         err.to_string(),
                     )
-                })
+                })?;
+                Ok(docker.clone().negotiate_version().await.unwrap_or(docker))
             }
             #[cfg(not(windows))]
             {
@@ -279,25 +280,37 @@ pub async fn connect_for_env(
 }
 
 pub async fn connect(socket_path: &str, profile_name: &str) -> Result<Docker, IpcError> {
-    let resolved = resolve_for_connection(socket_path, profile_name)?;
-    let resolved_str = resolved.to_str().ok_or_else(|| {
-        IpcError::new(
-            "SOCKET_UNREACHABLE",
-            "Docker socket path is not valid UTF-8",
+    #[cfg(unix)]
+    {
+        let resolved = resolve_for_connection(socket_path, profile_name)?;
+        let resolved_str = resolved.to_str().ok_or_else(|| {
+            IpcError::new(
+                "SOCKET_UNREACHABLE",
+                "Docker socket path is not valid UTF-8",
+            )
+        })?;
+        let docker = Docker::connect_with_unix(
+            resolved_str,
+            CONNECT_TIMEOUT_SECS,
+            bollard::API_DEFAULT_VERSION,
         )
-    })?;
-    Docker::connect_with_unix(
-        resolved_str,
-        CONNECT_TIMEOUT_SECS,
-        bollard::API_DEFAULT_VERSION,
-    )
-    .map_err(|err| {
-        IpcError::with_detail(
+        .map_err(|err| {
+            IpcError::with_detail(
+                "SOCKET_UNREACHABLE",
+                "Failed to connect to the Docker socket",
+                err.to_string(),
+            )
+        })?;
+        Ok(docker.clone().negotiate_version().await.unwrap_or(docker))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (socket_path, profile_name);
+        Err(IpcError::new(
             "SOCKET_UNREACHABLE",
-            "Failed to connect to the Docker socket",
-            err.to_string(),
-        )
-    })
+            "Unix socket transport is only supported on Unix",
+        ))
+    }
 }
 
 /// Connects to `socket_path` (already validated for `profile_name`) and reports whether any

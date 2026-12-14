@@ -39,11 +39,7 @@ function makeStatus(diagnostics: EnvironmentStatus["diagnostics"]): EnvironmentS
 describe("EnvironmentBanner", () => {
   it("renders nothing when diagnostics is empty", () => {
     const { container } = render(
-      <EnvironmentBanner
-        status={makeStatus([])}
-        onStartDistro={vi.fn()}
-        onSelectDistro={vi.fn()}
-      />,
+      <EnvironmentBanner status={makeStatus([])} onStartDistro={vi.fn()} onSelectDistro={vi.fn()} />
     );
     expect(container.firstChild).toBeNull();
   });
@@ -63,7 +59,7 @@ describe("EnvironmentBanner", () => {
         ])}
         onStartDistro={onStartDistro}
         onSelectDistro={vi.fn()}
-      />,
+      />
     );
     expect(screen.getByText(/distribution is stopped/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /start distribution/i }));
@@ -85,7 +81,7 @@ describe("EnvironmentBanner", () => {
         ])}
         onStartDistro={vi.fn()}
         onSelectDistro={onSelectDistro}
-      />,
+      />
     );
     expect(screen.getByText(/colima is not installed/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /use debian/i }));

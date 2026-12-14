@@ -24,9 +24,9 @@ export const KvmConfirmDialog: React.FC<KvmConfirmDialogProps> = ({
     <DialogContent>
       <DialogContentText>
         <code>/dev/kvm</code> is not accessible in this WSL2 distribution. Starting or creating a
-        Colima profile requires host virtualization (BIOS/UEFI) and WSL nested virtualization
-        (<code>nestedVirtualization=true</code> in <code>.wslconfig</code>) to be enabled, or the
-        VM may fail to boot.
+        Colima profile requires host virtualization (BIOS/UEFI) and WSL nested virtualization (
+        <code>nestedVirtualization=true</code> in <code>.wslconfig</code>) to be enabled, or the VM
+        may fail to boot.
       </DialogContentText>
     </DialogContent>
     <DialogActions>

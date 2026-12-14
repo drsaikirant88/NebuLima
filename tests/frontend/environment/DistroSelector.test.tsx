@@ -58,7 +58,7 @@ describe("DistroSelector", () => {
           ready: true,
         }}
         onSelect={vi.fn()}
-      />,
+      />
     );
     expect(container.firstChild).toBeNull();
   });
@@ -86,8 +86,10 @@ describe("DistroSelector", () => {
       <DistroSelector
         status={{ ...windowsStatus, savedDistributionMissing: true }}
         onSelect={vi.fn()}
-      />,
+      />
     );
-    expect(screen.getByText(/previously selected distribution.*Ubuntu-24\.04/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/previously selected distribution.*Ubuntu-24\.04/i)
+    ).toBeInTheDocument();
   });
 });

@@ -449,6 +449,7 @@ mod tests {
     /// either's cached client. The function itself takes a Tauri `AppHandle`/`State`, which
     /// are never constructed in a unit test; this exercises the exact `docker_clients` cache
     /// keying its "check cache, else connect and insert" logic relies on.
+    #[cfg(unix)]
     #[test]
     fn docker_clients_cache_is_keyed_by_profile_name_independently() {
         // bollard's `connect_with_unix` checks `Path::exists()` on the socket before building the

@@ -22,7 +22,7 @@ describe("ContainerLogPanel connection state", () => {
     render(
       <ThemeModeProvider>
         <ContainerLogPanel containerId="c1" containerName="web" profileName="default" />
-      </ThemeModeProvider>,
+      </ThemeModeProvider>
     );
 
     expect(screen.queryByText(/disconnected/i)).toBeNull();
