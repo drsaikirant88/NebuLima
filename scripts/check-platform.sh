@@ -6,7 +6,7 @@
 set -euo pipefail
 
 if [ $# -ne 1 ]; then
-    echo "Usage: $0 <macos|linux>" >&2
+    echo "Usage: $0 <macos|linux|windows>" >&2
     exit 1
 fi
 
@@ -30,8 +30,19 @@ case "$TARGET" in
             exit 1
         fi
         ;;
+    windows)
+        case "$HOST_OS" in
+            MINGW*|MSYS*|CYGWIN*|Windows_NT)
+                ;;
+            *)
+                echo "ERROR: build-windows must run on Windows, but this host reports '$HOST_OS'." >&2
+                echo "Tauri cannot cross-compile a Windows NSIS bundle from another OS." >&2
+                exit 1
+                ;;
+        esac
+        ;;
     *)
-        echo "ERROR: unknown platform target '$TARGET' (expected 'macos' or 'linux')." >&2
+        echo "ERROR: unknown platform target '$TARGET' (expected 'macos', 'linux', or 'windows')." >&2
         exit 1
         ;;
 esac

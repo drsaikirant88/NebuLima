@@ -15,3 +15,15 @@ NebuLima writes a rotating diagnostic log via `tracing`, available through the a
 - **Ubuntu**: `~/.local/share/com.nebulima.controlcenter/logs/` (or `$XDG_DATA_HOME/com.nebulima.controlcenter/logs/` if set)
 
 Attach the relevant log file when [reporting an issue](https://github.com/drsaikirant88/NebuLima/issues).
+
+## Windows / WSL2 Environment Diagnostics
+
+- **`WSL_NOT_INSTALLED`**: WSL2 is not installed or `wsl.exe` is missing from System32. Run `wsl --install` in an elevated PowerShell window and reboot.
+- **`NO_DISTRIBUTIONS`**: WSL2 is installed, but no Linux distribution is present. Run `wsl --install -d Ubuntu`.
+- **`DISTRO_WSL1`**: The selected distribution uses WSL 1. Convert it with `wsl --set-version <distro> 2` or pick a WSL 2 distribution.
+- **`DISTRO_STOPPED`**: The selected distribution is stopped. Click **Start distribution** in NebuLima (NebuLima never starts a stopped distro implicitly).
+- **`COLIMA_MISSING`**: `colima` is not on the login-shell `PATH` inside the selected distro. Install Colima in that distro or switch to one that has it.
+- **`DOCKER_CLI_MISSING`**: `docker` CLI is missing inside the selected distro. Install `docker` / `docker-cli` in that distro.
+- **`KVM_UNAVAILABLE`**: `/dev/kvm` is missing or not readable/writable. Enable CPU virtualization in BIOS/UEFI and set `nestedVirtualization=true` under `[wsl2]` in `%UserProfile%\.wslconfig`.
+- **`BRIDGE_FAILED`**: The named-pipe Docker bridge (`\\.\pipe\nebulima-...`) or `wsl.exe ... docker system dial-stdio` helper failed to start. Check diagnostic logs for details.
+- **`CLUSTER_UNREACHABLE`**: The embedded Kubernetes API server in WSL2 could not be reached from Windows. Verify the cluster is running and localhost forwarding is enabled.

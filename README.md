@@ -63,6 +63,13 @@ If `colima` or `docker` is missing from `PATH`, NebuLima's main window will refu
 appear the first time you launch it after installing, and an error dialog will name
 exactly which tool(s) are missing — install them and relaunch the app.
 
+### Windows (via WSL2)
+
+- **Windows 10 (22H2+) or Windows 11 (x86_64)** with **WSL2** enabled (`wsl --install`).
+- A WSL2 Linux distribution (for example Ubuntu) with `colima` and the `docker` CLI installed inside the distro.
+- **WebView2 Runtime** (installed automatically by the NSIS installer bootstrapper if missing).
+- The Windows installer is currently unsigned — Windows SmartScreen may show a warning on first run ("More info" -> "Run anyway").
+
 Having trouble? See [troubleshooting](docs/TROUBLESHOOTING.md).
 
 ## Documentation
