@@ -3,7 +3,7 @@ use crate::colima::ca_cert::trust_ca_cert;
 use crate::colima::cli::{ColimaCli, ProfileConfigArgs};
 use crate::colima::discovery::{reconcile_and_emit, transition_and_emit};
 use crate::docker::containers::has_running_containers;
-use crate::docker::socket::home_dir;
+use crate::platform::HostEnv;
 use crate::preflight;
 use crate::state::{AppState, CaCertConfig, ColimaProfile, ContainerRuntime, ProfileState};
 use crate::IpcError;
@@ -13,7 +13,7 @@ use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State};
 
 fn colima_root() -> Result<PathBuf, IpcError> {
-    Ok(home_dir()?.join(".colima"))
+    HostEnv::default().colima_root()
 }
 
 fn runtime_str(runtime: ContainerRuntime) -> String {
@@ -307,12 +307,44 @@ pub fn check_kubectl_available() -> bool {
     preflight::is_kubectl_available()
 }
 
+async fn ensure_wsl_distro_running(state: &Arc<AppState>) -> Result<(), IpcError> {
+    #[cfg(windows)]
+    {
+        let distro = {
+            let guard = state.0.lock().await;
+            match &guard.host_env {
+                crate::platform::HostEnv::Wsl { distro, .. } => Some(distro.clone()),
+                crate::platform::HostEnv::Native => None,
+            }
+        };
+        let Some(distro) = distro else {
+            return Err(IpcError::new(
+                "DISTRO_STOPPED",
+                "No running WSL2 distribution is selected",
+            ));
+        };
+        let running = crate::platform::wsl::launcher::list_running_distros()
+            .await
+            .unwrap_or_default();
+        if !running.iter().any(|r| r == &distro) {
+            return Err(IpcError::new(
+                "DISTRO_STOPPED",
+                format!("WSL2 distribution '{distro}' is stopped"),
+            ));
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = state;
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn create_profile(
     app: AppHandle,
     state: State<'_, Arc<AppState>>,
     mut input: CreateProfileInput,
 ) -> Result<ColimaProfile, IpcError> {
+    ensure_wsl_distro_running(state.inner()).await?;
     input.name = normalize_profile_name(&input.name);
     validate_profile_name(&input.name)?;
     {
@@ -365,9 +397,11 @@ pub async fn start_profile(
     state: State<'_, Arc<AppState>>,
     name: String,
 ) -> Result<(), IpcError> {
+    ensure_wsl_distro_running(state.inner()).await?;
     {
-        let guard = state.0.lock().await;
+        let mut guard = state.0.lock().await;
         find_profile(&guard.profiles, &name)?;
+        crate::state::teardown_profile_resources(&mut guard, Some(&name));
     }
 
     transition_and_emit(&app, state.inner(), &name, ProfileState::Starting, None).await;
@@ -405,8 +439,9 @@ pub async fn stop_profile(
     name: String,
 ) -> Result<(), IpcError> {
     {
-        let guard = state.0.lock().await;
+        let mut guard = state.0.lock().await;
         find_profile(&guard.profiles, &name)?;
+        crate::state::teardown_profile_resources(&mut guard, Some(&name));
     }
 
     transition_and_emit(&app, state.inner(), &name, ProfileState::Stopping, None).await;
@@ -445,9 +480,11 @@ pub async fn delete_profile(
     wipe_assets: bool,
 ) -> Result<(), IpcError> {
     let (socket_path, is_active) = {
-        let guard = state.0.lock().await;
+        let mut guard = state.0.lock().await;
         let profile = find_profile(&guard.profiles, &name)?;
-        (profile.docker_socket_path.clone(), profile.is_active)
+        let result = (profile.docker_socket_path.clone(), profile.is_active);
+        crate::state::teardown_profile_resources(&mut guard, Some(&name));
+        result
     };
 
     if !confirmed {

@@ -2,7 +2,7 @@
 //! `GET`/`LIST` against `Node`/`Pod` — never `apply`/`patch`/`create`/`delete` — and is
 //! scoped to exactly one kubeconfig context resolved below, never a default/merged/ambient
 //! kubeconfig lookup.
-use crate::docker::socket::home_dir;
+use crate::platform::HostEnv;
 use crate::IpcError;
 use k8s_openapi::api::core::v1::{Node, Pod};
 use kube::api::ListParams;
@@ -41,7 +41,7 @@ pub struct ClusterPod {
 }
 
 fn default_kubeconfig_path() -> Result<PathBuf, IpcError> {
-    Ok(home_dir()?.join(".kube").join("config"))
+    HostEnv::default().kube_config_path()
 }
 
 /// Resolves the kubeconfig context Colima itself writes for `name`: `colima` for the
