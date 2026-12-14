@@ -86,6 +86,7 @@ fn remove_fixtures_best_effort(container_name: &str, volume_names: &[&str]) {
 /// visible — and must be tagged — through both connections; this checks `list_many`'s per-target
 /// tagging directly rather than assuming any cross-connection isolation this harness can't provide.
 #[tokio::test]
+#[cfg_attr(windows, ignore = "requires a live Docker daemon socket")]
 async fn list_many_tags_each_connections_rows_with_its_own_profile_name() {
     let volume = "nebulima-test-volume-list-many";
     let _ = docker(&["volume", "rm", "-f", volume]);
@@ -110,6 +111,7 @@ async fn list_many_tags_each_connections_rows_with_its_own_profile_name() {
 }
 
 #[tokio::test]
+#[cfg_attr(windows, ignore = "requires a live Docker daemon socket")]
 async fn volume_list_attachment_prune_and_remove_lifecycle() {
     build_fixture_image();
 

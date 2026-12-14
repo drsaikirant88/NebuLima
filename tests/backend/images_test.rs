@@ -94,6 +94,7 @@ fn remove_fixture_image_best_effort(tag: &str) {
 }
 
 #[tokio::test]
+#[cfg_attr(windows, ignore = "requires a live Docker daemon socket")]
 async fn list_includes_the_built_fixture_image() {
     let tag = "nebulima-test-image-list";
     let image_id = build_fixture_image(tag);
@@ -108,6 +109,7 @@ async fn list_includes_the_built_fixture_image() {
 }
 
 #[tokio::test]
+#[cfg_attr(windows, ignore = "requires a live Docker daemon socket")]
 async fn inspect_returns_the_configured_cmd_with_no_layers() {
     let tag = "nebulima-test-image-inspect";
     let image_id = build_fixture_image(tag);
@@ -134,6 +136,7 @@ async fn inspect_returns_the_configured_cmd_with_no_layers() {
 }
 
 #[tokio::test]
+#[cfg_attr(windows, ignore = "requires a live Docker daemon socket")]
 async fn is_in_use_reflects_whether_a_container_currently_references_the_image() {
     let tag = "nebulima-test-image-inuse";
     let image_id = build_fixture_image(tag);
@@ -159,6 +162,7 @@ async fn is_in_use_reflects_whether_a_container_currently_references_the_image()
 /// visible — and must be tagged — through both connections; this checks `list_many`'s per-target
 /// tagging directly rather than assuming any cross-connection isolation this harness can't provide.
 #[tokio::test]
+#[cfg_attr(windows, ignore = "requires a live Docker daemon socket")]
 async fn list_many_tags_each_connections_rows_with_its_own_profile_name() {
     let tag = "nebulima-test-image-list-many";
     let image_id = build_fixture_image(tag);
@@ -182,6 +186,7 @@ async fn list_many_tags_each_connections_rows_with_its_own_profile_name() {
 }
 
 #[tokio::test]
+#[cfg_attr(windows, ignore = "requires a live Docker daemon socket")]
 async fn remove_fails_while_in_use_and_succeeds_once_the_container_is_gone() {
     let tag = "nebulima-test-image-remove";
     let image_id = build_fixture_image(tag);
