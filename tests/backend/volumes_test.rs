@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! Integration test for volume list/prune/remove, including the attachment delete warning, run
 //! against whatever Docker daemon is reachable at `$DOCKER_HOST`, falling back to Colima's
 //! default profile socket (`~/.colima/default/docker.sock`) if present, then
@@ -40,8 +41,9 @@ fn socket_path() -> String {
 }
 
 async fn connect() -> Docker {
-    Docker::connect_with_unix(&socket_path(), 10, bollard::API_DEFAULT_VERSION)
-        .expect("connects to the Docker daemon")
+    let docker = Docker::connect_with_unix(&socket_path(), 10, bollard::API_DEFAULT_VERSION)
+        .expect("connects to the Docker daemon");
+    docker.clone().negotiate_version().await.unwrap_or(docker)
 }
 
 fn build_fixture_image() {
@@ -86,6 +88,7 @@ fn remove_fixtures_best_effort(container_name: &str, volume_names: &[&str]) {
 /// visible — and must be tagged — through both connections; this checks `list_many`'s per-target
 /// tagging directly rather than assuming any cross-connection isolation this harness can't provide.
 #[tokio::test]
+#[cfg_attr(windows, ignore = "requires a live Docker daemon socket")]
 async fn list_many_tags_each_connections_rows_with_its_own_profile_name() {
     let volume = "nebulima-test-volume-list-many";
     let _ = docker(&["volume", "rm", "-f", volume]);
@@ -110,6 +113,7 @@ async fn list_many_tags_each_connections_rows_with_its_own_profile_name() {
 }
 
 #[tokio::test]
+#[cfg_attr(windows, ignore = "requires a live Docker daemon socket")]
 async fn volume_list_attachment_prune_and_remove_lifecycle() {
     build_fixture_image();
 

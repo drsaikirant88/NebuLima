@@ -46,8 +46,14 @@ run_case "linux target on Linux host" "Linux" "linux" 0 "passed"
 # Case 4: linux target on Darwin host → fails naming build-ubuntu.
 run_case "linux target on Darwin host" "Darwin" "linux" 1 "build-ubuntu"
 
-# Case 5: unknown target → fails.
-run_case "unknown target" "Darwin" "windows" 1 "unknown platform"
+# Case 5: windows target on Windows host → passes.
+run_case "windows target on MINGW host" "MINGW64_NT-10.0" "windows" 0 "passed"
+
+# Case 6: windows target on Darwin host → fails naming build-windows.
+run_case "windows target on Darwin host" "Darwin" "windows" 1 "build-windows"
+
+# Case 7: unknown target → fails.
+run_case "unknown target" "Darwin" "solaris" 1 "unknown platform"
 
 if [ "$FAILURES" -ne 0 ]; then
     echo "$FAILURES test case(s) failed."

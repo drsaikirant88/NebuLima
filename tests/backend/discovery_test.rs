@@ -94,3 +94,35 @@ fn profile_absent_from_live_list_keeps_filesystem_default() {
     apply_live_status(&mut profiles, &live);
     assert_eq!(profiles[0].state, ProfileState::Stopped);
 }
+
+#[test]
+fn wsl_live_status_sets_posix_docker_socket_only_for_running_profiles() {
+    use nebulima_lib::colima::discovery::apply_wsl_live_status;
+
+    let tmp = tempfile::tempdir().unwrap();
+    write_profile(tmp.path(), "work", "cpu: 2\nmemory: 2\ndisk: 60\n", false);
+    write_profile(tmp.path(), "idle", "cpu: 2\nmemory: 2\ndisk: 60\n", false);
+
+    let mut profiles = scan_profiles_under(tmp.path());
+    let mut live = HashMap::new();
+    live.insert(
+        "work".to_string(),
+        ColimaListEntry {
+            name: "work".to_string(),
+            status: "Running".to_string(),
+            address: None,
+        },
+    );
+    apply_wsl_live_status(&mut profiles, &live, "/home/alice");
+
+    let work = profiles.iter().find(|p| p.name == "work").unwrap();
+    assert_eq!(work.state, ProfileState::Running);
+    assert_eq!(
+        work.docker_socket_path.as_deref(),
+        Some("/home/alice/.colima/work/docker.sock")
+    );
+
+    let idle = profiles.iter().find(|p| p.name == "idle").unwrap();
+    assert_eq!(idle.state, ProfileState::Stopped);
+    assert_eq!(idle.docker_socket_path, None);
+}

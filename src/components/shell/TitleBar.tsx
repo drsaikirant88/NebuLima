@@ -1,17 +1,32 @@
 import AddIcon from "@mui/icons-material/Add";
 import CloseIcon from "@mui/icons-material/Close";
+import CropSquareIcon from "@mui/icons-material/CropSquare";
 import DarkModeIcon from "@mui/icons-material/DarkMode";
 import HelpOutlineIcon from "@mui/icons-material/HelpOutlineOutlined";
 import LightModeIcon from "@mui/icons-material/LightMode";
 import RemoveIcon from "@mui/icons-material/Remove";
-import { Box, IconButton, Link, Popover, Stack, Typography } from "@mui/material";
+import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
+import {
+  Box,
+  FormControl,
+  IconButton,
+  InputLabel,
+  Link,
+  MenuItem,
+  Popover,
+  Select,
+  Stack,
+  Typography,
+} from "@mui/material";
 import { getName, getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-shell";
 import type React from "react";
 import { useState } from "react";
+import { getSettings, updateSettings } from "@/services/ipc";
 import { glassSurface } from "@/theme/glass";
 import { useThemeMode } from "@/theme/ThemeModeProvider";
+import type { AppPlatform, QuitBehavior } from "@/types/ipc";
 
 const TITLE_BAR_HEIGHT = 40;
 const TRAFFIC_LIGHT_SIZE = 14;
@@ -58,14 +73,20 @@ const TrafficLight: React.FC<TrafficLightProps> = ({ color, label, icon, onClick
   </Box>
 );
 
+interface TitleBarProps {
+  platform?: AppPlatform;
+}
+
 /**
  * Custom window chrome: `tauri.conf.json` sets `decorations: false`, so the OS draws no
- * titlebar at all. Traffic lights sit on the left, matching macOS convention (close,
- * minimize, zoom left-to-right).
+ * titlebar at all. On macOS, traffic lights sit on the left; on Windows, standard
+ * minimize/maximize/close buttons sit on the right.
  */
-export const TitleBar: React.FC = () => {
+export const TitleBar: React.FC<TitleBarProps> = ({ platform = "macos" }) => {
   const { mode, toggleMode } = useThemeMode();
   const [infoAnchor, setInfoAnchor] = useState<HTMLElement | null>(null);
+  const [settingsAnchor, setSettingsAnchor] = useState<HTMLElement | null>(null);
+  const [quitBehavior, setQuitBehavior] = useState<QuitBehavior>("ask");
   const [appInfo, setAppInfo] = useState<{ name: string; version: string } | null>(null);
 
   const handleMinimize = () => void getCurrentWindow().minimize();
@@ -97,6 +118,23 @@ export const TitleBar: React.FC = () => {
     }
   };
 
+  const handleSettingsClick = async (event: React.MouseEvent<HTMLElement>) => {
+    setSettingsAnchor(event.currentTarget);
+    try {
+      const settings = await getSettings();
+      if (settings.quitBehavior) {
+        setQuitBehavior(settings.quitBehavior);
+      }
+    } catch {
+      // Keep current default when settings cannot be loaded.
+    }
+  };
+
+  const handleQuitBehaviorChange = (next: QuitBehavior) => {
+    setQuitBehavior(next);
+    void updateSettings({ quitBehavior: next }).catch(() => undefined);
+  };
+
   return (
     <Box
       data-tauri-drag-region
@@ -112,26 +150,35 @@ export const TitleBar: React.FC = () => {
         ...glassSurface(mode, 18),
       }}
     >
-      <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-        <TrafficLight
-          color="#EC6765"
-          label="Close window"
-          icon={<CloseIcon />}
-          onClick={handleClose}
-        />
-        <TrafficLight
-          color="#F2CA44"
-          label="Minimize window"
-          icon={<RemoveIcon />}
-          onClick={handleMinimize}
-        />
-        <TrafficLight
-          color="#65C466"
-          label="Maximize or restore window"
-          icon={<AddIcon />}
-          onClick={handleToggleMaximize}
-        />
-      </Stack>
+      {platform !== "windows" ? (
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{ alignItems: "center" }}
+          data-testid="macos-window-controls"
+        >
+          <TrafficLight
+            color="#EC6765"
+            label="Close window"
+            icon={<CloseIcon />}
+            onClick={handleClose}
+          />
+          <TrafficLight
+            color="#F2CA44"
+            label="Minimize window"
+            icon={<RemoveIcon />}
+            onClick={handleMinimize}
+          />
+          <TrafficLight
+            color="#65C466"
+            label="Maximize or restore window"
+            icon={<AddIcon />}
+            onClick={handleToggleMaximize}
+          />
+        </Stack>
+      ) : (
+        <Box sx={{ width: 96 }} />
+      )}
 
       <Typography
         data-tauri-drag-region
@@ -142,6 +189,9 @@ export const TitleBar: React.FC = () => {
       </Typography>
 
       <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
+        <IconButton size="small" aria-label="Settings" onClick={handleSettingsClick}>
+          <SettingsOutlinedIcon fontSize="small" />
+        </IconButton>
         <IconButton size="small" aria-label="About NebuLima" onClick={handleInfoClick}>
           <HelpOutlineIcon fontSize="small" />
         </IconButton>
@@ -152,7 +202,56 @@ export const TitleBar: React.FC = () => {
         >
           {mode === "dark" ? <LightModeIcon fontSize="small" /> : <DarkModeIcon fontSize="small" />}
         </IconButton>
+        {platform === "windows" && (
+          <Stack
+            direction="row"
+            spacing={0.25}
+            sx={{ alignItems: "center", ml: 1 }}
+            data-testid="windows-window-controls"
+          >
+            <IconButton size="small" aria-label="Minimize window" onClick={handleMinimize}>
+              <RemoveIcon fontSize="small" />
+            </IconButton>
+            <IconButton
+              size="small"
+              aria-label="Maximize or restore window"
+              onClick={handleToggleMaximize}
+            >
+              <CropSquareIcon fontSize="small" />
+            </IconButton>
+            <IconButton size="small" aria-label="Close window" onClick={handleClose}>
+              <CloseIcon fontSize="small" />
+            </IconButton>
+          </Stack>
+        )}
       </Stack>
+
+      <Popover
+        open={Boolean(settingsAnchor)}
+        anchorEl={settingsAnchor}
+        onClose={() => setSettingsAnchor(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        transformOrigin={{ vertical: "top", horizontal: "right" }}
+      >
+        <Stack spacing={1.5} sx={{ p: 2, minWidth: 260 }}>
+          <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+            Settings
+          </Typography>
+          <FormControl size="small" fullWidth>
+            <InputLabel id="quit-behavior-label">When quitting with running profiles</InputLabel>
+            <Select
+              labelId="quit-behavior-label"
+              label="When quitting with running profiles"
+              value={quitBehavior}
+              onChange={(e) => handleQuitBehaviorChange(e.target.value as QuitBehavior)}
+            >
+              <MenuItem value="ask">Ask</MenuItem>
+              <MenuItem value="keep">Keep running</MenuItem>
+              <MenuItem value="stop">Stop profiles</MenuItem>
+            </Select>
+          </FormControl>
+        </Stack>
+      </Popover>
 
       <Popover
         open={Boolean(infoAnchor)}

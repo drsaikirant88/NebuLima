@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! Integration test for container list/start/stop/remove, run against whatever Docker daemon
 //! is reachable at `$DOCKER_HOST`, falling back to Colima's default profile socket
 //! (`~/.colima/default/docker.sock`) if present, then `/var/run/docker.sock` — your real
@@ -40,8 +41,9 @@ fn socket_path() -> String {
 }
 
 async fn connect() -> Docker {
-    Docker::connect_with_unix(&socket_path(), 10, bollard::API_DEFAULT_VERSION)
-        .expect("connects to the Docker daemon")
+    let docker = Docker::connect_with_unix(&socket_path(), 10, bollard::API_DEFAULT_VERSION)
+        .expect("connects to the Docker daemon");
+    docker.clone().negotiate_version().await.unwrap_or(docker)
 }
 
 fn build_fixture_image() {
@@ -83,6 +85,7 @@ fn remove_fixture_container_best_effort(name: &str) {
 }
 
 #[tokio::test]
+#[cfg_attr(windows, ignore = "requires a live Docker daemon socket")]
 async fn list_includes_the_created_fixture_container() {
     build_fixture_image();
     let name = "nebulima-test-list";
@@ -99,6 +102,7 @@ async fn list_includes_the_created_fixture_container() {
 }
 
 #[tokio::test]
+#[cfg_attr(windows, ignore = "requires a live Docker daemon socket")]
 async fn start_on_a_scratch_container_fails_with_a_docker_api_error() {
     build_fixture_image();
     let name = "nebulima-test-start";
@@ -117,6 +121,7 @@ async fn start_on_a_scratch_container_fails_with_a_docker_api_error() {
 }
 
 #[tokio::test]
+#[cfg_attr(windows, ignore = "requires a live Docker daemon socket")]
 async fn stop_on_a_non_running_container_either_no_ops_or_reports_a_docker_api_error() {
     build_fixture_image();
     let name = "nebulima-test-stop";
@@ -138,6 +143,7 @@ async fn stop_on_a_non_running_container_either_no_ops_or_reports_a_docker_api_e
 /// visible — and must be tagged — through both connections; this checks `list_many`'s per-target
 /// tagging directly rather than assuming any cross-connection isolation this harness can't provide.
 #[tokio::test]
+#[cfg_attr(windows, ignore = "requires a live Docker daemon socket")]
 async fn list_many_tags_each_connections_rows_with_its_own_profile_name() {
     build_fixture_image();
     let name = "nebulima-test-list-many";
@@ -168,6 +174,7 @@ async fn list_many_tags_each_connections_rows_with_its_own_profile_name() {
 }
 
 #[tokio::test]
+#[cfg_attr(windows, ignore = "requires a live Docker daemon socket")]
 async fn remove_deletes_the_container() {
     build_fixture_image();
     let name = "nebulima-test-remove";

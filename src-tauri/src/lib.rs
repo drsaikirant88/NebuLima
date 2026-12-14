@@ -4,6 +4,7 @@ pub mod commands;
 pub mod diagnostics;
 pub mod docker;
 pub mod kubernetes;
+pub mod platform;
 pub mod preflight;
 pub mod state;
 
@@ -59,6 +60,12 @@ pub fn run() {
             commands::settings::get_settings,
             commands::settings::update_settings,
             commands::settings::get_diagnostic_log_path,
+            commands::environment::get_environment_status,
+            commands::environment::list_wsl_distros,
+            commands::environment::select_wsl_distro,
+            commands::environment::start_wsl_distro,
+            commands::environment::resolve_quit,
+            commands::environment::cancel_quit,
             commands::profiles::list_profiles,
             commands::profiles::check_kubectl_available,
             commands::profiles::create_profile,
@@ -141,20 +148,32 @@ pub fn run() {
                 .log_guard = Some(log_guard);
             app.manage(app_state.clone());
 
-            let colima_root = docker::socket::home_dir()
-                .expect("$HOME resolvable")
-                .join(".colima");
-            let watcher = colima::discovery::start_profile_watcher(
-                handle.clone(),
-                colima_root.clone(),
-                app_state.clone(),
-            )
-            .expect("filesystem watcher starts");
-            app_state
+            let colima_root = app_state
                 .0
                 .try_lock()
                 .expect("no other owner yet during setup")
-                .fs_watcher = Some(watcher);
+                .host_env
+                .colima_root()
+                .expect("$HOME resolvable");
+            #[cfg(not(windows))]
+            {
+                match colima::discovery::start_profile_watcher(
+                    handle.clone(),
+                    colima_root.clone(),
+                    app_state.clone(),
+                ) {
+                    Ok(watcher) => {
+                        app_state
+                            .0
+                            .try_lock()
+                            .expect("no other owner yet during setup")
+                            .fs_watcher = Some(watcher);
+                    }
+                    Err(err) => {
+                        tracing::warn!("Filesystem watcher could not start (falling back to polling): {err}");
+                    }
+                }
+            }
 
             let discover_handle = handle.clone();
             let discover_state = app_state.clone();
@@ -172,9 +191,27 @@ pub fn run() {
             let poll_state = app_state.clone();
             let poll_root = colima_root.clone();
             tauri::async_runtime::spawn(async move {
+                #[cfg(windows)]
+                let mut last_env_status: Option<platform::wsl::diagnostics::EnvironmentStatus> =
+                    None;
                 loop {
                     tokio::time::sleep(std::time::Duration::from_secs(5)).await;
-                    colima::discovery::reconcile_and_emit(&poll_handle, &poll_root, &poll_state).await;
+                    #[cfg(windows)]
+                    {
+                        use tauri::Emitter;
+                        let saved = poll_state.0.lock().await.settings.wsl_distro.clone();
+                        let status =
+                            platform::wsl::launcher::evaluate_windows_environment(saved).await;
+                        if last_env_status.as_ref() != Some(&status) {
+                            let _ = poll_handle.emit("environment-changed", &status);
+                            last_env_status = Some(status.clone());
+                        }
+                        if !status.ready {
+                            continue;
+                        }
+                    }
+                    colima::discovery::reconcile_and_emit(&poll_handle, &poll_root, &poll_state)
+                        .await;
                 }
             });
 
@@ -198,6 +235,63 @@ pub fn run() {
             }
 
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                use tauri::Emitter;
+                let app = window.app_handle().clone();
+                if let Some(state) = app.try_state::<Arc<state::AppState>>() {
+                    let state_arc = state.inner().clone();
+                    api.prevent_close();
+                    tauri::async_runtime::spawn(async move {
+                        let (behavior, running): (state::QuitBehavior, Vec<String>) = {
+                            let mut guard = state_arc.0.lock().await;
+                            let running = guard
+                                .profiles
+                                .iter()
+                                .filter(|p| p.state == state::ProfileState::Running)
+                                .map(|p| p.name.clone())
+                                .collect::<Vec<_>>();
+                            let action = commands::environment::decide_close_action(
+                                guard.settings.quit_behavior,
+                                &running,
+                            );
+                            if action == commands::environment::CloseAction::Prompt {
+                                guard.pending_quit = true;
+                            }
+                            (guard.settings.quit_behavior, running)
+                        };
+                        match commands::environment::decide_close_action(behavior, &running) {
+                            commands::environment::CloseAction::Prompt => {
+                                let _ = app.emit(
+                                    "quit-requested",
+                                    serde_json::json!({ "runningProfiles": running }),
+                                );
+                            }
+                            commands::environment::CloseAction::StopProfilesAndExit => {
+                                {
+                                    let mut guard = state_arc.0.lock().await;
+                                    guard.pending_quit = true;
+                                }
+                                let _ = commands::environment::resolve_quit(
+                                    app.clone(),
+                                    app.state(),
+                                    commands::environment::QuitDecision {
+                                        action: commands::environment::QuitAction::Stop,
+                                        remember: false,
+                                    },
+                                )
+                                .await;
+                            }
+                            commands::environment::CloseAction::ExitNow
+                            | commands::environment::CloseAction::KeepRunningAndExit => {
+                                commands::environment::teardown_all_and_exit(&app, &state_arc)
+                                    .await;
+                            }
+                        }
+                    });
+                }
+            }
         })
         .run(tauri::generate_context!())
         .expect("error while running NebuLima application");

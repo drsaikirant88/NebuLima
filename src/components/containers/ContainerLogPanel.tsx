@@ -1,10 +1,12 @@
-import { Box, Button, Stack, Typography } from "@mui/material";
+import { Box, Button, Chip, Stack, Typography } from "@mui/material";
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
 import { useContainerLogs } from "@/hooks/useContainerLogs";
+import { onConnectionState } from "@/services/ipc";
 import { glassSurface } from "@/theme/glass";
 import { PALETTE } from "@/theme/palette";
 import { useThemeMode } from "@/theme/ThemeModeProvider";
+import type { ConnectionStateValue } from "@/types/ipc";
 
 interface ContainerLogPanelProps {
   containerId: string;
@@ -28,7 +30,27 @@ export const ContainerLogPanel: React.FC<ContainerLogPanelProps> = ({
   const { mode } = useThemeMode();
   const { lines } = useContainerLogs(profileName, containerId);
   const [autoScroll, setAutoScroll] = useState(true);
+  const [connectionState, setConnectionState] = useState<ConnectionStateValue>("connected");
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    onConnectionState((payload) => {
+      if (payload.profile === profileName) {
+        setConnectionState(payload.state);
+      }
+    })
+      .then((fn) => {
+        if (cancelled) fn();
+        else unlisten = fn;
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [profileName]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: containerId is a trigger-only dependency that resets auto-scroll on container switch without being read in the body; removing it would stop the reset from firing.
   useEffect(() => {
@@ -61,7 +83,16 @@ export const ContainerLogPanel: React.FC<ContainerLogPanelProps> = ({
       }}
     >
       <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center", mb: 1 }}>
-        <Typography variant="subtitle2">Logs — {containerName}</Typography>
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+          <Typography variant="subtitle2">Logs — {containerName}</Typography>
+          {(connectionState === "reconnecting" || connectionState === "disconnected") && (
+            <Chip
+              size="small"
+              color="warning"
+              label={connectionState === "reconnecting" ? "Reconnecting…" : "Disconnected"}
+            />
+          )}
+        </Stack>
         {!autoScroll && (
           <Button size="small" onClick={() => setAutoScroll(true)}>
             Jump to latest

@@ -40,6 +40,5 @@ updates:
         exclude-patterns:
           - "k8s-openapi"
     ignore:
-      # kube 4.2.0 requires k8s-openapi ^0.28; 0.29 breaks that pin. Remove this once
-      # kube's k8s-openapi requirement moves past 0.28 (see src-tauri/Cargo.toml).
+      # Keep k8s-openapi aligned with kube's supported minor version (0.29 for kube 5.x).
       - dependency-name: "k8s-openapi"

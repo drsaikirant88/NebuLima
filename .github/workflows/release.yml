@@ -67,6 +67,10 @@ jobs:
             bundles: dmg,app
             args: "--target x86_64-apple-darwin"
             arch: x86_64
+          - platform: windows-latest
+            bundles: nsis
+            args: "--target x86_64-pc-windows-msvc --config src-tauri/tauri.windows.conf.json"
+            arch: x86_64
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 30
     steps:

@@ -33,3 +33,9 @@ All commands below are run from the repository root via `make <target>`.
 | `make clean`         | Removes build output: `dist/`, `src-tauri/target/`, and `node_modules/`.                                                                                                                                                               |
 
 See [development](DEVELOPMENT.md) for project structure and architecture conventions.
+
+## Windows (x86_64)
+
+- **Prerequisites**: Rust (`x86_64-pc-windows-msvc` target), Node.js >= 26.13, Visual Studio Build Tools (MSVC), and WebView2 Runtime.
+- **Dev**: `npm run tauri dev -- --config src-tauri/tauri.windows.conf.json`
+- **Bundle (NSIS)**: `npx tauri build --config src-tauri/tauri.windows.conf.json --bundles nsis` (note: the installer is currently unsigned).

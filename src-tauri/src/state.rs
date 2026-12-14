@@ -19,11 +19,24 @@ pub enum ThemeMode {
     Light,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum QuitBehavior {
+    #[default]
+    Ask,
+    Keep,
+    Stop,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NebuLimaSettings {
     pub theme_mode: ThemeMode,
     pub last_active_profile_name: Option<String>,
+    #[serde(default)]
+    pub wsl_distro: Option<String>,
+    #[serde(default)]
+    pub quit_behavior: QuitBehavior,
 }
 
 impl Default for NebuLimaSettings {
@@ -31,13 +44,15 @@ impl Default for NebuLimaSettings {
         Self {
             theme_mode: ThemeMode::Dark,
             last_active_profile_name: None,
+            wsl_distro: None,
+            quit_behavior: QuitBehavior::Ask,
         }
     }
 }
 
 /// Partial update payload for `update_settings`. `Option<Option<String>>` lets a
-/// present-but-null field explicitly clear `lastActiveProfileName`, while an absent field
-/// (via `#[serde(default)]`) leaves it untouched.
+/// present-but-null field explicitly clear `lastActiveProfileName` or `wslDistro`, while an
+/// absent field (via `#[serde(default)]`) leaves it untouched.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SettingsPatch {
@@ -45,6 +60,10 @@ pub struct SettingsPatch {
     pub theme_mode: Option<ThemeMode>,
     #[serde(default, deserialize_with = "deserialize_present_field")]
     pub last_active_profile_name: Option<Option<String>>,
+    #[serde(default, deserialize_with = "deserialize_present_field")]
+    pub wsl_distro: Option<Option<String>>,
+    #[serde(default)]
+    pub quit_behavior: Option<QuitBehavior>,
 }
 
 /// Wraps a successfully-deserialized value in `Some(..)` unconditionally, so a field that is
@@ -82,6 +101,12 @@ impl NebuLimaSettings {
         }
         if let Some(name) = patch.last_active_profile_name {
             self.last_active_profile_name = name;
+        }
+        if let Some(distro) = patch.wsl_distro {
+            self.wsl_distro = distro;
+        }
+        if let Some(quit_behavior) = patch.quit_behavior {
+            self.quit_behavior = quit_behavior;
         }
     }
 }
@@ -246,6 +271,16 @@ pub struct AppStateInner {
     /// `start_cluster`/`stop_cluster`/`reset_cluster`/`delete_cluster` so
     /// `get_cluster_state` can surface it.
     pub kubernetes_last_error: HashMap<String, String>,
+    pub host_env: crate::platform::HostEnv,
+    pub bridge_registry: crate::platform::wsl::registry::BridgeRegistry,
+    #[cfg(windows)]
+    pub bridge_handles: HashMap<String, crate::platform::wsl::bridge::BridgeHandle>,
+    #[cfg(windows)]
+    pub wsl_job: Option<Arc<crate::platform::wsl::job::WslJobObject>>,
+    pub keepalive_state: crate::platform::wsl::registry::KeepAliveState,
+    #[cfg(windows)]
+    pub keepalive_process: Option<crate::platform::wsl::keepalive::KeepAliveProcess>,
+    pub pending_quit: bool,
 }
 
 impl AppStateInner {
@@ -268,6 +303,16 @@ impl AppStateInner {
             log_tasks: HashMap::new(),
             kubernetes_actions_in_flight: HashMap::new(),
             kubernetes_last_error: HashMap::new(),
+            host_env: crate::platform::HostEnv::default(),
+            bridge_registry: crate::platform::wsl::registry::BridgeRegistry::default(),
+            #[cfg(windows)]
+            bridge_handles: HashMap::new(),
+            #[cfg(windows)]
+            wsl_job: crate::platform::wsl::job::WslJobObject::new().ok().map(Arc::new),
+            keepalive_state: crate::platform::wsl::registry::KeepAliveState::default(),
+            #[cfg(windows)]
+            keepalive_process: None,
+            pending_quit: false,
         }
     }
 
@@ -299,6 +344,11 @@ pub fn teardown_profile_resources(state: &mut AppStateInner, previous_profile_na
     }
     if let Some(task) = state.log_tasks.remove(name) {
         task.abort();
+    }
+    state.bridge_registry.remove(name);
+    #[cfg(windows)]
+    if let Some(handle) = state.bridge_handles.remove(name) {
+        handle.shutdown();
     }
 }
 
@@ -399,6 +449,7 @@ mod tests {
     /// either's cached client. The function itself takes a Tauri `AppHandle`/`State`, which
     /// are never constructed in a unit test; this exercises the exact `docker_clients` cache
     /// keying its "check cache, else connect and insert" logic relies on.
+    #[cfg(unix)]
     #[test]
     fn docker_clients_cache_is_keyed_by_profile_name_independently() {
         // bollard's `connect_with_unix` checks `Path::exists()` on the socket before building the

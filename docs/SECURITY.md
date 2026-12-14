@@ -79,3 +79,11 @@ no remote scripts, no remote stylesheets, no arbitrary remote images.
 Please use [GitHub's private vulnerability reporting](https://github.com/drsaikirant88/NebuLima/security/advisories/new)
 for this repository instead of opening a public issue, so the report isn't visible
 before a fix is ready.
+
+## Windows / WSL2 Security Model
+
+- **Unchanged Webview Capability Scope**: `src-tauri/capabilities/default.json` does **not** expose `wsl` or `wsl.exe` to the webview (`capabilities_guard_test.rs` enforces this). All WSL2 execution happens exclusively in the Rust backend.
+- **Allowlisted Launcher (`platform/wsl/launcher.rs`)**: `wsl.exe` is resolved from the Windows System directory, invoked with `CREATE_NO_WINDOW` and `--exec`, and restricted to a fixed allowlist (`L1`–`L11`). Distribution names are validated against the latest enumeration, and user arguments are passed only as positional parameters.
+- **POSIX Socket Validation & Named-Pipe Bridge**: Docker socket paths inside WSL2 must pass `validate_posix_colima_socket_for_profile` (`<home>/.colima/<profile>/docker.sock`). Traffic is bridged over a per-profile Windows named pipe (`\\.\pipe\nebulima-...`) to `docker system dial-stdio`, never over an unauthenticated loopback TCP port.
+- **Job Object Process Isolation**: Every `wsl.exe` helper process (bridges, keep-alive, CLI calls) is assigned to a Windows Job Object configured with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` so no helper can outlive NebuLima even after a crash.
+- **Windows CA Trust**: System CA bundle mode reads the Windows certificate store via `rustls-native-certs`, normalizes PEM line endings to LF, and pipes into `colima ssh` without falling back silently to the distro's trust store.

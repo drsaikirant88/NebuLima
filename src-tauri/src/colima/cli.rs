@@ -12,10 +12,12 @@
 //! `start` and then immediately `stop`s the profile. `create_profile` does the same by
 //! default, but the caller may opt out (`keepActive`) and leave the newly configured VM
 //! running instead.
+use crate::platform::HostEnv;
+use crate::state::AppState;
 use crate::IpcError;
 use serde::Deserialize;
-use tauri::AppHandle;
-use tauri_plugin_shell::ShellExt;
+use std::sync::Arc;
+use tauri::{AppHandle, Manager};
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -42,29 +44,11 @@ pub struct ProfileConfigArgs {
 pub struct ColimaCli;
 
 async fn run(app: &AppHandle, args: &[String]) -> Result<String, IpcError> {
-    let output = app
-        .shell()
-        .command("colima")
-        .args(args.to_vec())
-        .output()
-        .await
-        .map_err(|e| {
-            IpcError::with_detail(
-                "COLIMA_EXEC_FAILED",
-                "Failed to execute the colima CLI",
-                e.to_string(),
-            )
-        })?;
-
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
-        return Err(IpcError::with_detail(
-            "COLIMA_COMMAND_FAILED",
-            format!("`colima {}` exited with a non-zero status", args.join(" ")),
-            stderr,
-        ));
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    let env = match app.try_state::<Arc<AppState>>() {
+        Some(state) => state.0.lock().await.host_env.clone(),
+        None => HostEnv::Native,
+    };
+    env.run_tool(app, "colima", args, None).await
 }
 
 /// Builds the fixed `colima start <profile> [flags]` argument vector for the given config.

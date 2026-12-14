@@ -15,9 +15,19 @@ concurrency:
 
 jobs:
   Frontend:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
     steps:
+      - name: Disable Git CRLF conversion on Windows
+        if: ${{ matrix.os == 'windows-latest' }}
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -31,9 +41,19 @@ jobs:
       - run: scripts/check-platform.test.sh
 
   Backend:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
     steps:
+      - name: Disable Git CRLF conversion on Windows
+        if: ${{ matrix.os == 'windows-latest' }}
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -44,6 +64,7 @@ jobs:
       # runs - so there's no separate "stable" toolchain step to keep in sync with it.
       - run: rustup show
       - name: Install Linux build dependencies
+        if: ${{ matrix.os == 'ubuntu-latest' }}
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
@@ -58,7 +79,12 @@ jobs:
       - run: cargo test --locked
         working-directory: src-tauri
       - name: Smoke build (no bundle)
+        if: ${{ matrix.os != 'windows-latest' }}
         run: npx tauri build --no-bundle
+        working-directory: src-tauri
+      - name: Smoke build (Windows, no bundle)
+        if: ${{ matrix.os == 'windows-latest' }}
+        run: npx tauri build --no-bundle --config tauri.windows.conf.json
         working-directory: src-tauri
 
   Bundle:
@@ -69,11 +95,19 @@ jobs:
         include:
           - platform: ubuntu-latest
             bundles: deb,appimage
+            extra_args: ""
           - platform: macos-latest
             bundles: dmg,app
+            extra_args: ""
+          - platform: windows-latest
+            bundles: nsis
+            extra_args: "--config src-tauri/tauri.windows.conf.json"
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 30
     steps:
+      - name: Disable Git CRLF conversion on Windows
+        if: ${{ matrix.platform == 'windows-latest' }}
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -94,4 +128,4 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          args: --bundles ${{ matrix.bundles }}
+          args: --bundles ${{ matrix.bundles }} ${{ matrix.extra_args }}

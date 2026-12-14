@@ -8,6 +8,7 @@
 use std::env;
 use std::path::Path;
 
+#[cfg(not(windows))]
 const REQUIRED_COMMANDS: [&str; 2] = ["colima", "docker"];
 
 fn is_executable(path: &Path) -> bool {
@@ -35,12 +36,18 @@ fn is_on_path(command: &str) -> bool {
 
 /// Names (checked in order) of every required CLI missing from `PATH`; empty when all are
 /// present.
+#[cfg(not(windows))]
 pub fn missing_dependencies() -> Vec<&'static str> {
     REQUIRED_COMMANDS
         .iter()
         .copied()
         .filter(|command| !is_on_path(command))
         .collect()
+}
+
+#[cfg(windows)]
+pub fn missing_dependencies() -> Vec<&'static str> {
+    Vec::new()
 }
 
 /// `kubectl` is only required when a profile has Kubernetes enabled, so unlike
@@ -53,6 +60,7 @@ pub fn is_kubectl_available() -> bool {
 /// Runs `shell -lc 'printf %s "$PATH"'` and returns its trimmed stdout, or `None` if the
 /// shell couldn't be spawned, exited non-zero, or printed nothing. Split out from
 /// `fix_path_env` so tests can point it at a fixture script instead of the real login shell.
+#[cfg(not(windows))]
 fn resolve_shell_path(shell: &str) -> Option<String> {
     let output = std::process::Command::new(shell)
         .arg("-lc")
@@ -90,7 +98,7 @@ pub fn fix_path_env() {
 #[cfg(windows)]
 pub fn fix_path_env() {}
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::fs;

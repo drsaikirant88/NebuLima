@@ -198,14 +198,86 @@ export interface KubernetesCluster {
 
 export type ThemeMode = "dark" | "light";
 
+export type QuitBehavior = "ask" | "keep" | "stop";
+
 export interface NebuLimaSettings {
   themeMode: ThemeMode;
   lastActiveProfileName: string | null;
+  wslDistro?: string | null;
+  quitBehavior?: QuitBehavior;
 }
 
 export interface SettingsPatch {
   themeMode?: ThemeMode;
   lastActiveProfileName?: string | null;
+  wslDistro?: string | null;
+  quitBehavior?: QuitBehavior;
+}
+
+// ---------------------------------------------------------------------------
+// Environment (Windows / WSL2)
+// ---------------------------------------------------------------------------
+
+export type AppPlatform = "windows" | "macos" | "linux";
+export type DistroState = "running" | "stopped";
+export type DiagnosticSeverity = "error" | "warning";
+export type ConnectionStateValue = "connecting" | "connected" | "reconnecting" | "disconnected";
+
+export interface WslDistribution {
+  name: string;
+  state: DistroState;
+  wslVersion: 1 | 2;
+  isDefault: boolean;
+  hasColima: boolean | null;
+  hasDocker: boolean | null;
+  kvmAvailable: boolean | null;
+  supported: boolean;
+}
+
+export interface DiagnosticAction {
+  kind: string;
+  label: string;
+}
+
+export interface EnvironmentDiagnostic {
+  code: string;
+  severity: DiagnosticSeverity;
+  messageKey: string;
+  detail?: string | null;
+  action?: DiagnosticAction | null;
+}
+
+export interface EnvironmentStatus {
+  platform: AppPlatform;
+  wslInstalled: boolean | null;
+  distributions: WslDistribution[];
+  selectedDistribution: string | null;
+  savedDistributionMissing: boolean;
+  diagnostics: EnvironmentDiagnostic[];
+  ready: boolean;
+}
+
+export interface QuitDecision {
+  action: "keep" | "stop";
+  remember: boolean;
+}
+
+export interface QuitRequestedEvent {
+  runningProfiles: string[];
+}
+
+export interface QuitProgressEvent {
+  profile: string;
+  state: "stopping" | "stopped";
+}
+
+export interface QuitIncompleteEvent {
+  stillRunning: string[];
+}
+
+export interface ConnectionStateEvent {
+  profile: string;
+  state: ConnectionStateValue;
 }
 
 export interface DiagnosticLogPath {

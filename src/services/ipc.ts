@@ -6,6 +6,7 @@ import type {
   CertTrustWarningEvent,
   ClusterPod,
   ColimaProfile,
+  ConnectionStateEvent,
   Container,
   ContainerLogLineEvent,
   ContainersChangedEvent,
@@ -13,6 +14,7 @@ import type {
   CreateProfileInput,
   DiagnosticLogPath,
   DiagnosticLogWrittenEvent,
+  EnvironmentStatus,
   Image,
   ImageInspectDetail,
   ImagesChangedEvent,
@@ -20,10 +22,15 @@ import type {
   KubernetesClusterChangedEvent,
   NebuLimaSettings,
   PruneVolumesResult,
+  QuitDecision,
+  QuitIncompleteEvent,
+  QuitProgressEvent,
+  QuitRequestedEvent,
   SettingsPatch,
   UpdateProfileInput,
   Volume,
   VolumesChangedEvent,
+  WslDistribution,
 } from "@/types/ipc";
 
 // ---------------------------------------------------------------------------
@@ -105,6 +112,19 @@ export const updateSettings = (patch: SettingsPatch) =>
 export const getDiagnosticLogPath = () => invoke<DiagnosticLogPath>("get_diagnostic_log_path");
 
 // ---------------------------------------------------------------------------
+// Environment (Windows / WSL2)
+// ---------------------------------------------------------------------------
+
+export const getEnvironmentStatus = () => invoke<EnvironmentStatus>("get_environment_status");
+export const listWslDistros = () => invoke<WslDistribution[]>("list_wsl_distros");
+export const selectWslDistro = (name: string) =>
+  invoke<EnvironmentStatus>("select_wsl_distro", { name });
+export const startWslDistro = (name: string) =>
+  invoke<EnvironmentStatus>("start_wsl_distro", { name });
+export const resolveQuit = (decision: QuitDecision) => invoke<void>("resolve_quit", { decision });
+export const cancelQuit = () => invoke<void>("cancel_quit");
+
+// ---------------------------------------------------------------------------
 // Events
 // ---------------------------------------------------------------------------
 
@@ -144,3 +164,22 @@ export const onCertTrustWarning = (
   cb: (payload: CertTrustWarningEvent) => void
 ): Promise<UnlistenFn> =>
   listen<CertTrustWarningEvent>("cert-trust-warning", (event) => cb(event.payload));
+
+export const onEnvironmentChanged = (
+  cb: (payload: EnvironmentStatus) => void
+): Promise<UnlistenFn> =>
+  listen<EnvironmentStatus>("environment-changed", (event) => cb(event.payload));
+
+export const onQuitRequested = (cb: (payload: QuitRequestedEvent) => void): Promise<UnlistenFn> =>
+  listen<QuitRequestedEvent>("quit-requested", (event) => cb(event.payload));
+
+export const onQuitProgress = (cb: (payload: QuitProgressEvent) => void): Promise<UnlistenFn> =>
+  listen<QuitProgressEvent>("quit-progress", (event) => cb(event.payload));
+
+export const onQuitIncomplete = (cb: (payload: QuitIncompleteEvent) => void): Promise<UnlistenFn> =>
+  listen<QuitIncompleteEvent>("quit-incomplete", (event) => cb(event.payload));
+
+export const onConnectionState = (
+  cb: (payload: ConnectionStateEvent) => void
+): Promise<UnlistenFn> =>
+  listen<ConnectionStateEvent>("connection-state", (event) => cb(event.payload));

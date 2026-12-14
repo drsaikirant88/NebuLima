@@ -143,7 +143,10 @@ pub async fn is_in_use(docker: &Docker, id: &str) -> bool {
 /// filesystem layer (e.g. `ENV`/`LABEL`) report `size == 0` and are skipped, so counts should
 /// normally line up with the digest list; if they don't, extra digests report `sizeBytes: 0`.
 pub async fn inspect(docker: &Docker, id: &str) -> Result<ImageInspectDetail, IpcError> {
-    let detail = docker.inspect_image(id).await.map_err(|err| {
+    let detail = docker
+        .inspect_image(id, None::<bollard::query_parameters::InspectImageOptions>)
+        .await
+        .map_err(|err| {
         IpcError::with_detail(
             "DOCKER_API_ERROR",
             format!("Failed to inspect image '{id}'"),

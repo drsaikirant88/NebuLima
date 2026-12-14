@@ -26,6 +26,63 @@ use tauri_plugin_shell::ShellExt;
 const CA_TRUST_TIMEOUT: Duration = Duration::from_secs(30);
 const REMOTE_CERT_PATH: &str = "/usr/local/share/ca-certificates/host-ca-bundle.crt";
 
+/// Normalizes CRLF line endings to LF before piping PEM data into a Linux VM.
+pub fn normalize_pem_lf(bytes: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'\r' && i + 1 < bytes.len() && bytes[i + 1] == b'\n' {
+            out.push(b'\n');
+            i += 2;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+/// Encodes DER-formatted X.509 certificates as PEM with 64-column base64 lines.
+pub fn der_certs_to_pem(ders: &[Vec<u8>]) -> Result<Vec<u8>, IpcError> {
+    if ders.is_empty() {
+        return Err(IpcError::new(
+            "CA_BUNDLE_EMPTY",
+            "Could not gather any system CA certificates from this host",
+        ));
+    }
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = Vec::new();
+    for der in ders {
+        out.extend_from_slice(b"-----BEGIN CERTIFICATE-----\n");
+        let mut col = 0usize;
+        for chunk in der.chunks(3) {
+            let b0 = chunk[0] as usize;
+            let b1 = if chunk.len() > 1 { chunk[1] as usize } else { 0 };
+            let b2 = if chunk.len() > 2 { chunk[2] as usize } else { 0 };
+            let triple = (b0 << 16) | (b1 << 8) | b2;
+            let chars = [
+                TABLE[(triple >> 18) & 0x3f],
+                TABLE[(triple >> 12) & 0x3f],
+                if chunk.len() > 1 { TABLE[(triple >> 6) & 0x3f] } else { b'=' },
+                if chunk.len() > 2 { TABLE[triple & 0x3f] } else { b'=' },
+            ];
+            for ch in chars {
+                out.push(ch);
+                col += 1;
+                if col == 64 {
+                    out.push(b'\n');
+                    col = 0;
+                }
+            }
+        }
+        if col != 0 {
+            out.push(b'\n');
+        }
+        out.extend_from_slice(b"-----END CERTIFICATE-----\n");
+    }
+    Ok(out)
+}
+
 /// Gathers the host's system CA bundle for the "bundle system certs" mode. Individual
 /// keychain/bundle lookups are best-effort (mirrors the original snippet's `|| true`) since
 /// not every keychain exists on every machine; only an entirely empty result is an error.
@@ -72,6 +129,12 @@ pub async fn gather_system_ca_bundle(app: &AppHandle) -> Result<Vec<u8>, IpcErro
                     bundle = contents;
                     break;
                 }
+            }
+        }
+        "windows" => {
+            #[cfg(windows)]
+            {
+                return crate::colima::ca_cert_windows::gather_windows_ca_bundle();
             }
         }
         _ => {}
@@ -160,6 +223,27 @@ async fn drain_until_terminated(
 }
 
 async fn run_ssh(app: &AppHandle, profile: &str, remote_args: &[&str]) -> Result<(), IpcError> {
+    #[cfg(windows)]
+    {
+        use crate::platform::HostEnv;
+        use crate::state::AppState;
+        use std::sync::Arc;
+        use tauri::Manager;
+        let env = match app.try_state::<Arc<AppState>>() {
+            Some(state) => state.0.lock().await.host_env.clone(),
+            None => HostEnv::Native,
+        };
+        if env.is_wsl() {
+            let mut args = vec![
+                "ssh".to_string(),
+                "--profile".to_string(),
+                profile.to_string(),
+                "--".to_string(),
+            ];
+            args.extend(remote_args.iter().map(|s| s.to_string()));
+            return env.run_tool(app, "colima", &args, None).await.map(|_| ());
+        }
+    }
     let (rx, _child, label) = spawn_colima_ssh(app, profile, remote_args).await?;
     drain_until_terminated(rx, &label).await
 }
@@ -170,6 +254,31 @@ async fn run_ssh_with_stdin(
     remote_args: &[&str],
     stdin_bytes: &[u8],
 ) -> Result<(), IpcError> {
+    #[cfg(windows)]
+    {
+        use crate::platform::HostEnv;
+        use crate::state::AppState;
+        use std::sync::Arc;
+        use tauri::Manager;
+        let env = match app.try_state::<Arc<AppState>>() {
+            Some(state) => state.0.lock().await.host_env.clone(),
+            None => HostEnv::Native,
+        };
+        if env.is_wsl() {
+            let normalized = normalize_pem_lf(stdin_bytes);
+            let mut args = vec![
+                "ssh".to_string(),
+                "--profile".to_string(),
+                profile.to_string(),
+                "--".to_string(),
+            ];
+            args.extend(remote_args.iter().map(|s| s.to_string()));
+            return env
+                .run_tool(app, "colima", &args, Some(&normalized))
+                .await
+                .map(|_| ());
+        }
+    }
     let (rx, mut child, label) = spawn_colima_ssh(app, profile, remote_args).await?;
     child.write(stdin_bytes).map_err(|e| {
         IpcError::with_detail(

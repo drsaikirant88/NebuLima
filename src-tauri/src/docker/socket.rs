@@ -24,6 +24,61 @@ fn reject(path_str: &str) -> IpcError {
     )
 }
 
+/// Lexical POSIX socket-path validator (no `std::path`, safe on Windows for validating
+/// paths inside a WSL2 distribution). Accepts only `<home>/.colima/<profile>/docker.sock`
+/// and returns `<profile>`.
+pub fn validate_posix_colima_socket_str(
+    path_str: &str,
+    home_posix: &str,
+) -> Result<String, IpcError> {
+    if path_str.is_empty()
+        || home_posix.is_empty()
+        || !path_str.starts_with('/')
+        || !home_posix.starts_with('/')
+        || path_str.contains('\\')
+    {
+        return Err(reject(path_str));
+    }
+
+    let home_trimmed = if home_posix == "/" {
+        ""
+    } else {
+        home_posix.trim_end_matches('/')
+    };
+    let prefix = format!("{home_trimmed}/.colima/");
+    let remainder = path_str
+        .strip_prefix(&prefix)
+        .ok_or_else(|| reject(path_str))?;
+
+    let mut segments = remainder.split('/');
+    let profile_name = match segments.next() {
+        Some(seg) if !seg.is_empty() && seg != "." && seg != ".." => seg,
+        _ => return Err(reject(path_str)),
+    };
+
+    if segments.next() != Some("docker.sock") {
+        return Err(reject(path_str));
+    }
+    if segments.next().is_some() {
+        return Err(reject(path_str));
+    }
+
+    Ok(profile_name.to_string())
+}
+
+/// Validates `path_str` matches `<home>/.colima/<expected_profile>/docker.sock` as a POSIX path.
+pub fn validate_posix_colima_socket_for_profile(
+    path_str: &str,
+    home_posix: &str,
+    expected_profile: &str,
+) -> Result<(), IpcError> {
+    let profile_name = validate_posix_colima_socket_str(path_str, home_posix)?;
+    if profile_name != expected_profile {
+        return Err(reject(path_str));
+    }
+    Ok(())
+}
+
 /// Validates that `path_str` lexically matches `<home>/.colima/<profile>/docker.sock` —
 /// absolute, no `..` traversal, exactly one profile segment, filename `docker.sock` — and
 /// returns the extracted profile name on success.
@@ -45,6 +100,12 @@ pub fn validate_colima_socket_str(path_str: &str) -> Result<String, IpcError> {
     }
 
     let home = home_dir()?;
+    if let Some(home_str) = home.to_str() {
+        if home_str.starts_with('/') {
+            return validate_posix_colima_socket_str(path_str, home_str);
+        }
+    }
+
     let colima_root = home.join(".colima");
 
     let remainder = path
