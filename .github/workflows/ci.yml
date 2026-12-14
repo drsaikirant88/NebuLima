@@ -84,7 +84,7 @@ jobs:
         working-directory: src-tauri
       - name: Smoke build (Windows, no bundle)
         if: ${{ matrix.os == 'windows-latest' }}
-        run: npx tauri build --no-bundle --config src-tauri/tauri.windows.conf.json
+        run: npx tauri build --no-bundle --config tauri.windows.conf.json
         working-directory: src-tauri
 
   Bundle:
