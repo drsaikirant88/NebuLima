@@ -8,6 +8,7 @@
 use std::env;
 use std::path::Path;
 
+#[cfg(not(windows))]
 const REQUIRED_COMMANDS: [&str; 2] = ["colima", "docker"];
 
 fn is_executable(path: &Path) -> bool {
@@ -59,6 +60,7 @@ pub fn is_kubectl_available() -> bool {
 /// Runs `shell -lc 'printf %s "$PATH"'` and returns its trimmed stdout, or `None` if the
 /// shell couldn't be spawned, exited non-zero, or printed nothing. Split out from
 /// `fix_path_env` so tests can point it at a fixture script instead of the real login shell.
+#[cfg(not(windows))]
 fn resolve_shell_path(shell: &str) -> Option<String> {
     let output = std::process::Command::new(shell)
         .arg("-lc")

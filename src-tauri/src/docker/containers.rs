@@ -4,6 +4,7 @@
 //! streaming tasks take an already-connected `&Docker`/`Arc<Docker>` rather than a socket
 //! path, so the one place that ever turns a path into a connection is `connect()` below,
 //! built on the validated socket from `docker/socket.rs`.
+#[cfg(unix)]
 use crate::docker::socket::resolve_for_connection;
 use crate::IpcError;
 use bollard::models::{
