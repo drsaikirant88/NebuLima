@@ -21,8 +21,8 @@ export function glassSurface(mode: "dark" | "light", blurPx = 24): CSSProperties
 
 /**
  * Full-window backdrop: on macOS this layers subtly over the native vibrancy material
- * configured in `tauri.conf.json`'s window `effects`; on Linux (no native blur-behind
- * support in webkitgtk) this *is* the fallback — same CSS, so no OS-sniffing branch is
+ * configured in `tauri.conf.json`'s window `effects`; on Linux and Windows 10 (where
+ * Mica is unavailable) this *is* the fallback — same CSS, so no OS-sniffing branch is
  * needed on the frontend.
  */
 export function windowBackdropGradient(mode: "dark" | "light"): CSSProperties {

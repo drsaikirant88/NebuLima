@@ -2,6 +2,7 @@ import AddIcon from "@mui/icons-material/Add";
 import { Box, Button, Stack, Typography } from "@mui/material";
 import type React from "react";
 import { useEffect, useState } from "react";
+import { KvmConfirmDialog } from "@/components/environment";
 import { useProfiles } from "@/hooks/useProfiles";
 import { useToast } from "@/hooks/useToast";
 import { createProfile, deleteProfile, onCertTrustWarning, updateProfile } from "@/services/ipc";
@@ -16,6 +17,8 @@ interface ProfilesViewProps {
   /** Called with a profile's name when its "view resources" action is clicked — the
    * caller is expected to navigate to the Containers view pre-filtered to it. */
   onViewResources?: (profileName: string) => void;
+  distroStopped?: boolean;
+  kvmUnavailable?: boolean;
 }
 
 /**
@@ -24,7 +27,11 @@ interface ProfilesViewProps {
  * wipe-assets checkbox; the backend's own `CONFIRMATION_REQUIRED` check still runs as
  * defense in depth since the dialog always passes `confirmed: true`.
  */
-export const ProfilesView: React.FC<ProfilesViewProps> = ({ onViewResources }) => {
+export const ProfilesView: React.FC<ProfilesViewProps> = ({
+  onViewResources,
+  distroStopped = false,
+  kvmUnavailable = false,
+}) => {
   const { profiles, isLoading } = useProfiles();
   const { showToast } = useToast();
 
@@ -32,6 +39,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({ onViewResources }) =
   const [editingProfile, setEditingProfile] = useState<ColimaProfile | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<IpcError | null>(null);
+  const [pendingCreateValue, setPendingCreateValue] = useState<ProfileFormValue | null>(null);
 
   const [deleteTarget, setDeleteTarget] = useState<ColimaProfile | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -91,6 +99,16 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({ onViewResources }) =
       return;
     }
 
+    if (kvmUnavailable) {
+      setPendingCreateValue(value);
+      return;
+    }
+
+    await executeCreate(value);
+  };
+
+  const executeCreate = async (value: ProfileFormValue) => {
+    const input = formValueToCreateInput(value);
     // `colima start` + `colima stop` (the create primitive) can take a long time, so the
     // dialog closes as soon as creation is kicked off instead of blocking on it — the user
     // gets immediate feedback via toasts rather than a dialog that looks stuck.
@@ -134,7 +152,13 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({ onViewResources }) =
     <Box>
       <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center", mb: 2 }}>
         <Typography variant="h6">Profiles</Typography>
-        <Button startIcon={<AddIcon />} variant="contained" onClick={openCreateForm}>
+        <Button
+          startIcon={<AddIcon />}
+          variant="contained"
+          disabled={distroStopped}
+          title={distroStopped ? "Start the WSL2 distribution first" : undefined}
+          onClick={openCreateForm}
+        >
           New profile
         </Button>
       </Stack>
@@ -157,6 +181,8 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({ onViewResources }) =
             key={profile.name}
             profile={profile}
             nameWidth={nameWidth}
+            distroStopped={distroStopped}
+            kvmUnavailable={kvmUnavailable}
             onResizeName={setNameWidth}
             onEdit={openEditForm}
             onRequestDelete={requestDelete}
@@ -179,6 +205,18 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({ onViewResources }) =
         isSubmitting={isDeleting}
         onCancel={() => setDeleteTarget(null)}
         onConfirm={confirmDelete}
+      />
+
+      <KvmConfirmDialog
+        open={pendingCreateValue !== null}
+        onCancel={() => setPendingCreateValue(null)}
+        onConfirm={() => {
+          const val = pendingCreateValue;
+          setPendingCreateValue(null);
+          if (val) {
+            void executeCreate(val);
+          }
+        }}
       />
     </Box>
   );

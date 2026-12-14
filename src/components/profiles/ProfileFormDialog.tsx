@@ -244,6 +244,10 @@ export const ProfileFormDialog: React.FC<ProfileFormDialogProps> = ({
 
           <Stack spacing={1}>
             <Typography variant="subtitle2">Mounts</Typography>
+            <Typography variant="caption" color="text.secondary">
+              Paths are inside the Linux environment (on Windows/WSL2, Windows folders appear under{" "}
+              <code>/mnt/&lt;drive&gt;/...</code>).
+            </Typography>
             {value.mounts.map((mount, index) => (
               <Stack
                 direction="row"

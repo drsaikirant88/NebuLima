@@ -17,6 +17,16 @@ mockedInvoke.mockImplementation(async (cmd: string) => {
       return { themeMode: "dark", lastActiveProfileName: null };
     case "list_profiles":
       return [];
+    case "get_environment_status":
+      return {
+        platform: "macos",
+        wslInstalled: null,
+        distributions: [],
+        selectedDistribution: null,
+        savedDistributionMissing: false,
+        diagnostics: [],
+        ready: true,
+      };
     default:
       throw new Error(`unexpected invoke: ${cmd}`);
   }

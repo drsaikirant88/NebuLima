@@ -3,6 +3,8 @@ import EditIcon from "@mui/icons-material/Edit";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import { Box, Button, Chip, IconButton, Stack, Typography } from "@mui/material";
 import type React from "react";
+import { useState } from "react";
+import { KvmConfirmDialog } from "@/components/environment";
 import { KubernetesSection } from "@/components/kubernetes/KubernetesSection";
 import { useAsyncAction } from "@/hooks/useAsyncAction";
 import { setActiveProfile, startProfile, stopProfile } from "@/services/ipc";
@@ -16,6 +18,8 @@ import { ProfileStateBadge } from "./ProfileStateBadge";
 interface ProfileRowProps {
   profile: ColimaProfile;
   nameWidth: number;
+  distroStopped?: boolean;
+  kvmUnavailable?: boolean;
   onResizeName: (width: number) => void;
   onEdit: (profile: ColimaProfile) => void;
   onRequestDelete: (profile: ColimaProfile) => void;
@@ -31,12 +35,15 @@ interface ProfileRowProps {
 export const ProfileRow: React.FC<ProfileRowProps> = ({
   profile,
   nameWidth,
+  distroStopped = false,
+  kvmUnavailable = false,
   onResizeName,
   onEdit,
   onRequestDelete,
   onViewResources,
 }) => {
   const { mode } = useThemeMode();
+  const [kvmOpen, setKvmOpen] = useState(false);
   const startAction = useAsyncAction((name: string) => startProfile(name));
   const stopAction = useAsyncAction((name: string) => stopProfile(name));
   const activateAction = useAsyncAction((name: string) => setActiveProfile(name));
@@ -73,7 +80,18 @@ export const ProfileRow: React.FC<ProfileRowProps> = ({
         <Box sx={{ flex: 1 }} />
 
         {profile.state === "stopped" && (
-          <Button size="small" disabled={isBusy} onClick={() => startAction.run(profile.name)}>
+          <Button
+            size="small"
+            disabled={isBusy || distroStopped}
+            title={distroStopped ? "Start the WSL2 distribution first" : undefined}
+            onClick={() => {
+              if (kvmUnavailable) {
+                setKvmOpen(true);
+              } else {
+                void startAction.run(profile.name);
+              }
+            }}
+          >
             Start
           </Button>
         )}
@@ -126,6 +144,14 @@ export const ProfileRow: React.FC<ProfileRowProps> = ({
           <KubernetesSection profile={profile} />
         </Box>
       )}
+      <KvmConfirmDialog
+        open={kvmOpen}
+        onCancel={() => setKvmOpen(false)}
+        onConfirm={() => {
+          setKvmOpen(false);
+          void startAction.run(profile.name);
+        }}
+      />
     </Box>
   );
 };
