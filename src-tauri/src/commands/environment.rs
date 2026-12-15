@@ -97,7 +97,9 @@ pub async fn get_environment_status(
             let guard = state.0.lock().await;
             guard.settings.wsl_distro.clone()
         };
-        Ok(crate::platform::wsl::launcher::evaluate_windows_environment(saved).await)
+        let status = crate::platform::wsl::launcher::evaluate_windows_environment(saved).await;
+        sync_wsl_host_env(state.inner(), &status).await;
+        Ok(status)
     }
 }
 
@@ -144,7 +146,8 @@ pub async fn select_wsl_distro(
         };
         let _ = settings_clone.save(&settings_path);
 
-        let status = crate::platform::wsl::launcher::evaluate_windows_environment(Some(name)).await;
+        let status = crate::platform::wsl::launcher::evaluate_windows_environment(Some(name.clone())).await;
+        sync_wsl_host_env(state.inner(), &status).await;
         let _ = app.emit("environment-changed", &status);
         let _ = app.emit("profiles-changed", Vec::<crate::state::ColimaProfile>::new());
         Ok(status)
@@ -174,9 +177,48 @@ pub async fn start_wsl_distro(
             guard.settings.wsl_distro.clone()
         };
         let status = crate::platform::wsl::launcher::evaluate_windows_environment(saved).await;
+        sync_wsl_host_env(state.inner(), &status).await;
         let _ = app.emit("environment-changed", &status);
         Ok(status)
     }
+}
+
+#[cfg(windows)]
+pub async fn sync_wsl_host_env(
+    state: &Arc<AppState>,
+    status: &EnvironmentStatus,
+) -> Option<std::path::PathBuf> {
+    use crate::platform::wsl::distros::DistroState;
+    use crate::platform::HostEnv;
+
+    let selected = status.selected_distribution.as_deref()?;
+    let distro_info = status.distributions.iter().find(|d| d.name == selected)?;
+    if !distro_info.supported || distro_info.state != DistroState::Running {
+        return None;
+    }
+
+    let already_matches = {
+        let guard = state.0.lock().await;
+        matches!(&guard.host_env, HostEnv::Wsl { distro, .. } if distro == selected)
+    };
+    if !already_matches {
+        let enumerated: Vec<String> = status
+            .distributions
+            .iter()
+            .map(|d| d.name.clone())
+            .collect();
+        if let Ok((user, home)) =
+            crate::platform::wsl::launcher::resolve_user_and_home(selected, &enumerated).await
+        {
+            let mut guard = state.0.lock().await;
+            guard.host_env = HostEnv::Wsl {
+                distro: selected.to_string(),
+                user,
+                home,
+            };
+        }
+    }
+    state.0.lock().await.host_env.colima_root().ok()
 }
 
 #[tauri::command]

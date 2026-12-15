@@ -209,6 +209,15 @@ impl ColimaProfile {
     /// Validates `dockerSocketPath` matches `~/.colima/<name>/docker.sock` exactly before
     /// it is ever handed to the `docker/` module.
     pub fn validated_socket_path(&self) -> Result<&str, IpcError> {
+        self.validated_socket_path_for_env(&crate::platform::HostEnv::Native)
+    }
+
+    /// Environment-aware socket-path validation: checks `$HOME/.colima/<name>/docker.sock`
+    /// on native hosts or `<wsl_home>/.colima/<name>/docker.sock` under WSL2.
+    pub fn validated_socket_path_for_env(
+        &self,
+        env: &crate::platform::HostEnv,
+    ) -> Result<&str, IpcError> {
         let path = self.docker_socket_path.as_deref().ok_or_else(|| {
             IpcError::new(
                 "SOCKET_UNREACHABLE",
@@ -218,7 +227,18 @@ impl ColimaProfile {
                 ),
             )
         })?;
-        crate::docker::socket::validate_colima_socket_for_profile(path, &self.name)?;
+        match env {
+            crate::platform::HostEnv::Native => {
+                crate::docker::socket::validate_colima_socket_for_profile(path, &self.name)?;
+            }
+            crate::platform::HostEnv::Wsl { home, .. } => {
+                crate::docker::socket::validate_posix_colima_socket_for_profile(
+                    path,
+                    home,
+                    &self.name,
+                )?;
+            }
+        }
         Ok(path)
     }
 }

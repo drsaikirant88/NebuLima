@@ -2,8 +2,7 @@
 use crate::colima::ca_cert::trust_ca_cert;
 use crate::colima::cli::{ColimaCli, ProfileConfigArgs};
 use crate::colima::discovery::{reconcile_and_emit, transition_and_emit};
-use crate::docker::containers::has_running_containers;
-use crate::platform::HostEnv;
+use crate::docker::containers::has_running_containers_for_client;
 use crate::preflight;
 use crate::state::{AppState, CaCertConfig, ColimaProfile, ContainerRuntime, ProfileState};
 use crate::IpcError;
@@ -12,8 +11,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State};
 
-fn colima_root() -> Result<PathBuf, IpcError> {
-    HostEnv::default().colima_root()
+async fn colima_root(state: &AppState) -> Result<PathBuf, IpcError> {
+    state.0.lock().await.host_env.colima_root()
 }
 
 fn runtime_str(runtime: ContainerRuntime) -> String {
@@ -359,7 +358,7 @@ pub async fn create_profile(
         persist_ca_cert_config(state.inner(), &input.name, ca_cert).await?;
     }
 
-    let root = colima_root()?;
+    let root = colima_root(state.inner()).await?;
     reconcile_and_emit(&app, &root, state.inner()).await;
 
     let guard = state.0.lock().await;
@@ -384,7 +383,7 @@ pub async fn update_profile(
         persist_ca_cert_config(state.inner(), &input.name, ca_cert).await?;
     }
 
-    let root = colima_root()?;
+    let root = colima_root(state.inner()).await?;
     reconcile_and_emit(&app, &root, state.inner()).await;
 
     let guard = state.0.lock().await;
@@ -408,7 +407,7 @@ pub async fn start_profile(
 
     match ColimaCli::start(&app, &name).await {
         Ok(()) => {
-            let root = colima_root()?;
+            let root = colima_root(state.inner()).await?;
             reconcile_and_emit(&app, &root, state.inner()).await;
             apply_ca_cert_trust(&app, state.inner(), &name).await;
             Ok(())
@@ -448,7 +447,7 @@ pub async fn stop_profile(
 
     match ColimaCli::stop(&app, &name).await {
         Ok(()) => {
-            let root = colima_root()?;
+            let root = colima_root(state.inner()).await?;
             reconcile_and_emit(&app, &root, state.inner()).await;
             Ok(())
         }
@@ -480,16 +479,21 @@ pub async fn delete_profile(
     wipe_assets: bool,
 ) -> Result<(), IpcError> {
     let (socket_path, is_active) = {
-        let mut guard = state.0.lock().await;
+        let guard = state.0.lock().await;
         let profile = find_profile(&guard.profiles, &name)?;
-        let result = (profile.docker_socket_path.clone(), profile.is_active);
-        crate::state::teardown_profile_resources(&mut guard, Some(&name));
-        result
+        (profile.docker_socket_path.clone(), profile.is_active)
     };
 
     if !confirmed {
         let running = match &socket_path {
-            Some(path) => has_running_containers(path, &name).await,
+            Some(path) => match crate::commands::session::ensure_docker_client_for(
+                &app, &state, &name, path,
+            )
+            .await
+            {
+                Ok(docker) => has_running_containers_for_client(&docker).await,
+                Err(_) => false,
+            },
             None => false,
         };
         if requires_delete_confirmation(is_active, running) {
@@ -498,6 +502,11 @@ pub async fn delete_profile(
                 format!("Deleting profile '{name}' requires confirmation: it is active or has running containers"),
             ));
         }
+    }
+
+    {
+        let mut guard = state.0.lock().await;
+        crate::state::teardown_profile_resources(&mut guard, Some(&name));
     }
 
     ColimaCli::delete(&app, &name, wipe_assets).await?;
@@ -518,7 +527,7 @@ pub async fn delete_profile(
         }
     }
 
-    let root = colima_root()?;
+    let root = colima_root(state.inner()).await?;
     reconcile_and_emit(&app, &root, state.inner()).await;
     Ok(())
 }

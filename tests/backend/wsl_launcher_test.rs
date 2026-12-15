@@ -20,6 +20,8 @@ fn l1_to_l3_global_probes_match_contract() {
     assert_eq!(build_status_args(), vec!["--status"]);
 }
 
+const EXPECTED_PREFIX: &str = "for d in /home/linuxbrew/.linuxbrew/bin /home/linuxbrew/.linuxbrew/sbin \"$HOME/.linuxbrew/bin\" \"$HOME/.local/bin\"; do [ -d \"$d\" ] && PATH=\"$d:$PATH\"; done; ";
+
 #[test]
 fn l4_to_l6_and_l10_l11_distro_commands_match_contract() {
     let distros = enumerated();
@@ -42,7 +44,7 @@ fn l4_to_l6_and_l10_l11_distro_commands_match_contract() {
             "--exec",
             "bash",
             "-lc",
-            "command -v \"$1\"",
+            &format!("{EXPECTED_PREFIX}command -v \"$1\""),
             "_",
             "colima",
         ]
@@ -55,7 +57,7 @@ fn l4_to_l6_and_l10_l11_distro_commands_match_contract() {
             "--exec",
             "bash",
             "-lc",
-            "command -v \"$1\"",
+            &format!("{EXPECTED_PREFIX}command -v \"$1\""),
             "_",
             "docker",
         ]
@@ -93,7 +95,7 @@ fn l7_and_l8_colima_cli_use_exec_positional_args_and_reject_hostile_profiles() {
             "--exec",
             "bash",
             "-lc",
-            "exec colima \"$@\"",
+            &format!("{EXPECTED_PREFIX}exec colima \"$@\""),
             "_",
             "list",
             "--json",
@@ -107,7 +109,7 @@ fn l7_and_l8_colima_cli_use_exec_positional_args_and_reject_hostile_profiles() {
             "--exec",
             "bash",
             "-lc",
-            "exec colima \"$@\"",
+            &format!("{EXPECTED_PREFIX}exec colima \"$@\""),
             "_",
             "list",
             "--json",
@@ -123,7 +125,7 @@ fn l7_and_l8_colima_cli_use_exec_positional_args_and_reject_hostile_profiles() {
             &["status".to_string(), "-p".to_string(), hostile.to_string()],
         )
         .unwrap();
-        assert_eq!(built[5], "exec colima \"$@\"");
+        assert_eq!(built[5], format!("{EXPECTED_PREFIX}exec colima \"$@\""));
         assert_eq!(built.last().unwrap(), hostile);
     }
 }
@@ -144,11 +146,11 @@ fn l9_dial_stdio_validates_socket_path_before_building() {
             "-d",
             "Ubuntu",
             "--exec",
-            "docker",
-            "-H",
+            "bash",
+            "-lc",
+            &format!("{EXPECTED_PREFIX}exec docker -H \"$1\" system dial-stdio"),
+            "_",
             "unix:///home/alice/.colima/work/docker.sock",
-            "system",
-            "dial-stdio",
         ]
     );
 

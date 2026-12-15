@@ -123,8 +123,15 @@ fn node_is_ready(node: &Node) -> bool {
 /// unreachable API server cannot hang the caller.
 pub async fn get_node_status(profile_name: &str) -> Result<Vec<ClusterNode>, IpcError> {
     let kubeconfig_path = default_kubeconfig_path()?;
-    let context = resolve_context_for_profile(profile_name, &kubeconfig_path)?;
-    let client = client_for_context(&kubeconfig_path, &context).await?;
+    get_node_status_with_kubeconfig(&kubeconfig_path, profile_name).await
+}
+
+pub async fn get_node_status_with_kubeconfig(
+    kubeconfig_path: &Path,
+    profile_name: &str,
+) -> Result<Vec<ClusterNode>, IpcError> {
+    let context = resolve_context_for_profile(profile_name, kubeconfig_path)?;
+    let client = client_for_context(kubeconfig_path, &context).await?;
     let api: Api<Node> = Api::all(client);
 
     let nodes = tokio::time::timeout(CLUSTER_QUERY_TIMEOUT, api.list(&ListParams::default()))
@@ -186,8 +193,15 @@ pub fn to_cluster_pod(pod: &Pod) -> ClusterPod {
 /// `get_cluster_state`; only `list_cluster_pods` calls this.
 pub async fn list_pods(profile_name: &str) -> Result<Vec<ClusterPod>, IpcError> {
     let kubeconfig_path = default_kubeconfig_path()?;
-    let context = resolve_context_for_profile(profile_name, &kubeconfig_path)?;
-    let client = client_for_context(&kubeconfig_path, &context).await?;
+    list_pods_with_kubeconfig(&kubeconfig_path, profile_name).await
+}
+
+pub async fn list_pods_with_kubeconfig(
+    kubeconfig_path: &Path,
+    profile_name: &str,
+) -> Result<Vec<ClusterPod>, IpcError> {
+    let context = resolve_context_for_profile(profile_name, kubeconfig_path)?;
+    let client = client_for_context(kubeconfig_path, &context).await?;
     let api: Api<Pod> = Api::all(client);
 
     let pods = tokio::time::timeout(CLUSTER_QUERY_TIMEOUT, api.list(&ListParams::default()))

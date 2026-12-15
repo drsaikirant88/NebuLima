@@ -26,7 +26,9 @@ fn validated_socket_path_for(
     name: &str,
 ) -> Result<String, IpcError> {
     let profile = find_profile(&guard.profiles, name)?;
-    Ok(profile.validated_socket_path()?.to_string())
+    Ok(profile
+        .validated_socket_path_for_env(&guard.host_env)?
+        .to_string())
 }
 
 #[tauri::command]
@@ -39,7 +41,12 @@ pub async fn list_containers(
         let guard = state.0.lock().await;
         resolve_target_profiles(&guard.profiles, profile.as_deref())?
             .into_iter()
-            .map(|p| Ok((p.name.clone(), p.validated_socket_path()?.to_string())))
+            .map(|p| {
+                Ok((
+                    p.name.clone(),
+                    p.validated_socket_path_for_env(&guard.host_env)?.to_string(),
+                ))
+            })
             .collect::<Result<Vec<_>, IpcError>>()?
     };
 
