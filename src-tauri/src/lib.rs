@@ -148,15 +148,16 @@ pub fn run() {
                 .log_guard = Some(log_guard);
             app.manage(app_state.clone());
 
-            let colima_root = app_state
-                .0
-                .try_lock()
-                .expect("no other owner yet during setup")
-                .host_env
-                .colima_root()
-                .expect("$HOME resolvable");
             #[cfg(not(windows))]
             {
+                let colima_root = app_state
+                    .0
+                    .try_lock()
+                    .expect("no other owner yet during setup")
+                    .host_env
+                    .colima_root()
+                    .expect("$HOME resolvable");
+
                 match colima::discovery::start_profile_watcher(
                     handle.clone(),
                     colima_root.clone(),
@@ -173,32 +174,40 @@ pub fn run() {
                         tracing::warn!("Filesystem watcher could not start (falling back to polling): {err}");
                     }
                 }
+
+                let discover_handle = handle.clone();
+                let discover_state = app_state.clone();
+                let discover_root = colima_root.clone();
+                tauri::async_runtime::spawn(async move {
+                    colima::discovery::reconcile_and_emit(&discover_handle, &discover_root, &discover_state).await;
+                });
+
+                // The filesystem watch alone can miss profile state changes that don't touch
+                // anything under `~/.colima` (e.g. the VM dying outside the app's own
+                // start/stop calls), which is why Colima's live status can drift from what the
+                // UI shows. A low-frequency poll keeps `colima list --json` as the ultimate
+                // source of truth even when nothing fires the watcher.
+                let poll_handle = handle.clone();
+                let poll_state = app_state.clone();
+                let poll_root = colima_root;
+                tauri::async_runtime::spawn(async move {
+                    loop {
+                        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                        colima::discovery::reconcile_and_emit(&poll_handle, &poll_root, &poll_state)
+                            .await;
+                    }
+                });
             }
 
-            let discover_handle = handle.clone();
-            let discover_state = app_state.clone();
-            let discover_root = colima_root.clone();
-            tauri::async_runtime::spawn(async move {
-                colima::discovery::reconcile_and_emit(&discover_handle, &discover_root, &discover_state).await;
-            });
-
-            // The filesystem watch alone can miss profile state changes that don't touch
-            // anything under `~/.colima` (e.g. the VM dying outside the app's own
-            // start/stop calls), which is why Colima's live status can drift from what the
-            // UI shows. A low-frequency poll keeps `colima list --json` as the ultimate
-            // source of truth even when nothing fires the watcher.
-            let poll_handle = handle.clone();
-            let poll_state = app_state.clone();
-            let poll_root = colima_root.clone();
-            tauri::async_runtime::spawn(async move {
-                #[cfg(windows)]
-                let mut last_env_status: Option<platform::wsl::diagnostics::EnvironmentStatus> =
-                    None;
-                loop {
-                    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
-                    #[cfg(windows)]
-                    {
-                        use tauri::Emitter;
+            #[cfg(windows)]
+            {
+                let poll_handle = handle.clone();
+                let poll_state = app_state.clone();
+                tauri::async_runtime::spawn(async move {
+                    use tauri::Emitter;
+                    let mut last_env_status: Option<platform::wsl::diagnostics::EnvironmentStatus> =
+                        None;
+                    loop {
                         let saved = poll_state.0.lock().await.settings.wsl_distro.clone();
                         let status =
                             platform::wsl::launcher::evaluate_windows_environment(saved).await;
@@ -206,14 +215,22 @@ pub fn run() {
                             let _ = poll_handle.emit("environment-changed", &status);
                             last_env_status = Some(status.clone());
                         }
-                        if !status.ready {
-                            continue;
+                        if status.ready {
+                            if let Some(root) =
+                                commands::environment::sync_wsl_host_env(&poll_state, &status).await
+                            {
+                                colima::discovery::reconcile_and_emit(
+                                    &poll_handle,
+                                    &root,
+                                    &poll_state,
+                                )
+                                .await;
+                            }
                         }
+                        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
                     }
-                    colima::discovery::reconcile_and_emit(&poll_handle, &poll_root, &poll_state)
-                        .await;
-                }
-            });
+                });
+            }
 
             // Mirrors the profile poll above: catches a Kubernetes cluster state change
             // (e.g. the embedded k3s cluster becomes unreachable) that the profile-level

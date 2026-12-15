@@ -314,13 +314,7 @@ pub async fn connect(socket_path: &str, profile_name: &str) -> Result<Docker, Ip
     }
 }
 
-/// Connects to `socket_path` (already validated for `profile_name`) and reports whether any
-/// container is currently running on it. Any connection or API failure is treated as "no
-/// running containers" — an unreachable socket cannot itself justify blocking a delete.
-pub async fn has_running_containers(socket_path: &str, profile_name: &str) -> bool {
-    let Ok(docker) = connect(socket_path, profile_name).await else {
-        return false;
-    };
+pub async fn has_running_containers_for_client(docker: &Docker) -> bool {
     let options = ListContainersOptions {
         all: false,
         ..Default::default()
@@ -329,6 +323,16 @@ pub async fn has_running_containers(socket_path: &str, profile_name: &str) -> bo
         Ok(containers) => !containers.is_empty(),
         Err(_) => false,
     }
+}
+
+/// Connects to `socket_path` (already validated for `profile_name`) and reports whether any
+/// container is currently running on it. Any connection or API failure is treated as "no
+/// running containers" — an unreachable socket cannot itself justify blocking a delete.
+pub async fn has_running_containers(socket_path: &str, profile_name: &str) -> bool {
+    let Ok(docker) = connect(socket_path, profile_name).await else {
+        return false;
+    };
+    has_running_containers_for_client(&docker).await
 }
 
 // ---------------------------------------------------------------------------

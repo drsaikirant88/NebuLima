@@ -296,11 +296,23 @@ pub async fn transition_and_emit(
 // ---------------------------------------------------------------------------
 
 pub async fn discover_profiles(app: &AppHandle, colima_root: &Path) -> Vec<ColimaProfile> {
+    discover_profiles_for_env(app, colima_root, None).await
+}
+
+pub async fn discover_profiles_for_env(
+    app: &AppHandle,
+    colima_root: &Path,
+    wsl_home: Option<&str>,
+) -> Vec<ColimaProfile> {
     let mut profiles = scan_profiles_under(colima_root);
     if let Ok(live) = ColimaCli::list(app).await {
         let live_by_name: HashMap<String, _> =
             live.into_iter().map(|e| (e.name.clone(), e)).collect();
-        apply_live_status(&mut profiles, &live_by_name);
+        if let Some(home) = wsl_home {
+            apply_wsl_live_status(&mut profiles, &live_by_name, home);
+        } else {
+            apply_live_status(&mut profiles, &live_by_name);
+        }
     }
     profiles
 }
@@ -310,7 +322,14 @@ pub async fn discover_profiles(app: &AppHandle, colima_root: &Path) -> Vec<Colim
 /// `kubernetes-cluster-changed` for every Kubernetes-enabled profile that leaves `Running`
 /// as part of this reconciliation.
 pub async fn reconcile_and_emit(app: &AppHandle, colima_root: &Path, state: &AppState) {
-    let mut discovered = discover_profiles(app, colima_root).await;
+    let wsl_home = {
+        let guard = state.0.lock().await;
+        match &guard.host_env {
+            crate::platform::HostEnv::Wsl { home, .. } => Some(home.clone()),
+            crate::platform::HostEnv::Native => None,
+        }
+    };
+    let mut discovered = discover_profiles_for_env(app, colima_root, wsl_home.as_deref()).await;
     let mut guard = state.0.lock().await;
     let active_name = guard.active_profile_name.clone();
     for profile in discovered.iter_mut() {
@@ -326,6 +345,33 @@ pub async fn reconcile_and_emit(app: &AppHandle, colima_root: &Path, state: &App
     // this.
     for name in crate::state::profiles_dropped_from_running(&guard.profiles, &discovered) {
         crate::state::teardown_profile_resources(&mut guard, Some(&name));
+        #[cfg(windows)]
+        {
+            if guard.keepalive_state.release(&name) {
+                if let Some(ka) = guard.keepalive_process.take() {
+                    tokio::spawn(ka.shutdown());
+                }
+            }
+        }
+    }
+
+    #[cfg(windows)]
+    if let crate::platform::HostEnv::Wsl { distro, .. } = &guard.host_env.clone() {
+        for p in &discovered {
+            if p.state == ProfileState::Running
+                && guard.keepalive_state.acquire(distro, &p.name)
+                && guard.keepalive_process.is_none()
+            {
+                if let Some(job) = guard.wsl_job.as_ref() {
+                    if let Ok(ka) = crate::platform::wsl::keepalive::KeepAliveProcess::spawn(
+                        distro,
+                        job,
+                    ) {
+                        guard.keepalive_process = Some(ka);
+                    }
+                }
+            }
+        }
     }
 
     let kubernetes_dropped =

@@ -3,7 +3,9 @@
 //! `kubernetes_last_error` state and (when not short-circuited) a live
 //! `kubernetes::client::get_node_status` call.
 use crate::kubernetes::cli::ColimaKubernetesCli;
-use crate::kubernetes::client::{get_node_status, list_pods, ClusterNode, ClusterPod};
+use crate::kubernetes::client::{
+    get_node_status_with_kubeconfig, list_pods_with_kubeconfig, ClusterNode, ClusterPod,
+};
 use crate::state::{AppState, ClusterAction, ColimaProfile, ProfileState};
 use crate::IpcError;
 use serde::{Deserialize, Serialize};
@@ -155,10 +157,15 @@ pub async fn compute_cluster_state(
         });
     }
 
+    let kubeconfig_path = {
+        let guard = state.0.lock().await;
+        guard.host_env.kube_config_path()?
+    };
+
     // Distinguishing a cleanly-stopped-but-momentarily-unreachable cluster from a genuinely
     // erroring one would require matching `kube`'s error variants against real cluster
     // failure modes, so any query failure here is simply reported as `error`.
-    match get_node_status(&profile).await {
+    match get_node_status_with_kubeconfig(&kubeconfig_path, &profile).await {
         Ok(nodes) => Ok(KubernetesCluster {
             state: derive_reachable_state(&nodes),
             profile_name: profile,
@@ -434,5 +441,9 @@ pub async fn list_cluster_pods(
             format!("Profile '{profile}'s Kubernetes cluster is not running"),
         ));
     }
-    list_pods(&profile).await
+    let kubeconfig_path = {
+        let guard = state.0.lock().await;
+        guard.host_env.kube_config_path()?
+    };
+    list_pods_with_kubeconfig(&kubeconfig_path, &profile).await
 }

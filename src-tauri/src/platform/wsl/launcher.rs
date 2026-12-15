@@ -236,7 +236,13 @@ mod win_spawn {
         if !exe.is_file() {
             return false;
         }
-        run_wsl_bytes(&build_status_args(), PROBE_TIMEOUT_SECS, false)
+        if run_wsl_bytes(&build_status_args(), PROBE_TIMEOUT_SECS, false)
+            .await
+            .is_ok_and(|(ok, _, _)| ok)
+        {
+            return true;
+        }
+        run_wsl_bytes(&build_list_distros_args(), PROBE_TIMEOUT_SECS, true)
             .await
             .is_ok_and(|(ok, _, _)| ok)
     }
