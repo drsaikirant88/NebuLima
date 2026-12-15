@@ -66,7 +66,9 @@ pub fn build_resolve_home_args(
     ])
 }
 
-/// L5: Check whether `colima` or `docker` exists on the distro's login-shell PATH.
+const WSL_PATH_PREFIX: &str = "for d in /home/linuxbrew/.linuxbrew/bin /home/linuxbrew/.linuxbrew/sbin \"$HOME/.linuxbrew/bin\" \"$HOME/.local/bin\"; do [ -d \"$d\" ] && PATH=\"$d:$PATH\"; done; ";
+
+/// L5: Check whether `colima` or `docker` exists on the distro's PATH (including Linuxbrew / ~/.local/bin).
 pub fn build_tool_check_args(
     distro: &str,
     enumerated: &[String],
@@ -79,7 +81,7 @@ pub fn build_tool_check_args(
         "--exec".to_string(),
         "bash".to_string(),
         "-lc".to_string(),
-        "command -v \"$1\"".to_string(),
+        format!("{WSL_PATH_PREFIX}command -v \"$1\""),
         "_".to_string(),
         tool.as_str().to_string(),
     ])
@@ -114,7 +116,7 @@ pub fn build_colima_args(
         "--exec".to_string(),
         "bash".to_string(),
         "-lc".to_string(),
-        "exec colima \"$@\"".to_string(),
+        format!("{WSL_PATH_PREFIX}exec colima \"$@\""),
         "_".to_string(),
     ];
     argv.extend(args.iter().cloned());
@@ -143,11 +145,11 @@ pub fn build_dial_stdio_args(
         "-d".to_string(),
         distro.to_string(),
         "--exec".to_string(),
-        "docker".to_string(),
-        "-H".to_string(),
+        "bash".to_string(),
+        "-lc".to_string(),
+        format!("{WSL_PATH_PREFIX}exec docker -H \"$1\" system dial-stdio"),
+        "_".to_string(),
         format!("unix://{socket_path}"),
-        "system".to_string(),
-        "dial-stdio".to_string(),
     ])
 }
 
